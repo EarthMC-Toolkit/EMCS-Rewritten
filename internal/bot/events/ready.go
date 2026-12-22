@@ -2,6 +2,7 @@ package events
 
 import (
 	"fmt"
+	"maps"
 	"strings"
 	"sync"
 	"time"
@@ -47,6 +48,7 @@ func OnReady(s *discordgo.Session, r *discordgo.Ready) {
 		scheduler.Instance.Schedule("DataUpdate", func() { dataUpdateTask(s, mdb) }, true, 1*time.Minute)
 		scheduler.Instance.Schedule("ServerInfo", func() { serverInfoTask(s, mdb) }, true, 30*time.Second)
 		scheduler.Instance.Schedule("FallingTowns", func() { fallingTownsTask(mdb) }, true, 90*time.Second)
+		scheduler.Instance.Schedule("AllianceMaintenance", func() { allianceMaintenanceTask(s, mdb) }, true, 24*time.Hour)
 
 		if cid, err := config.GetEnviroVar("NEWS_CHANNEL_ID"); err == nil {
 			scheduler.Instance.Schedule("NewsEntries", func() { newsTask(s, cid, mdb) }, true, 2*time.Minute)
@@ -271,6 +273,90 @@ func serverInfoTask(s *discordgo.Session, mdb *database.Database) {
 		if err := serverStore.WriteSnapshot(); err != nil {
 			logutil.Printf(logutil.RED, "\nERR | server store failed to write snapshot:\n\t%s", err)
 		}
+	}
+}
+
+func allianceMaintenanceTask(s *discordgo.Session, mdb *database.Database) {
+	logutil.Space()
+	logutil.Logln(logutil.BLUEBG, "[OnReady]: Running AllianceMaintenance task...")
+
+	start := time.Now()
+
+	allianceStore, err := database.GetStore(mdb, database.ALLIANCES_STORE)
+	if err == nil {
+		alliances := allianceStore.Entries()
+
+		// Throw out updated alliances
+		maps.DeleteFunc(alliances, func(_ string, alliance database.Alliance) bool {
+			if alliance.UpdatedTimestamp == nil {
+				return false
+			}
+			condition := (uint64(time.Now().UnixMilli()) - *alliance.UpdatedTimestamp) < 1000*3600*24*30
+			return condition
+		})
+
+		alliancesIter := maps.Values(alliances)
+		for alliance := range alliancesIter {
+
+			if alliance.RepresentativeID == nil {
+				continue
+			}
+
+			// Try to DM representative
+			dmFailed := false
+			channel, err := s.UserChannelCreate(*alliance.RepresentativeID)
+			if err != nil {
+				dmFailed = true
+			}
+
+			// Get alliance rank
+			// TODO: it's duplicated code so get rid of it
+			nationStore, err := database.GetStore(mdb, database.NATIONS_STORE)
+			var rankInfo *database.AllianceRankInfo
+			if err == nil {
+				alliancesRankInfo, _ := database.GetRankedAlliances(
+					allianceStore,
+					nationStore,
+					database.DEFAULT_ALLIANCE_WEIGHTS,
+				)
+
+				if info, ok := alliancesRankInfo[alliance.UUID]; ok {
+					rankInfo = &info
+				}
+			} else {
+				fmt.Print(err)
+			}
+
+			embed, _ := shared.NewAllianceEmbed(s, mdb, alliance, rankInfo, true)
+			message := discordgo.MessageSend{
+				Content: fmt.Sprintf("<@%s>", alliance.RepresentativeID) +
+					", you need to report once a month on the alliance status you are representing for the EarthMC Stats registry. " +
+					"**Compare ALL current and recorded statistics below.** If you find any inaccuracy, join https://discord.gg/AVtgkcRgFs " +
+					"and contact any Editor. " +
+					"Otherwise click the button below. This will be acknowledged and you will be not disturbed for another month.",
+				Embeds: []*discordgo.MessageEmbed{embed},
+			}
+
+			_, err = s.ChannelMessageSendComplex(channel.ID, &message)
+			if err != nil {
+				dmFailed = true
+			}
+
+			if dmFailed == false {
+				continue
+			}
+
+			// TODO: Fallback to ping in configured channel
+		}
+	}
+
+	logutil.Space() // use \n without log.Printf messing up date/time
+	if err != nil {
+		logutil.Logln(logutil.REDBG, "[OnReady]: Failed AllianceMaintenance task:")
+		logutil.Printf(logutil.RED, "%s\n", err)
+	} else {
+		elapsed := utils.FormatElapsed(time.Since(start))
+		logutil.Logf(logutil.GREEN, "[OnReady]: Finished AllianceMaintenance task. Took: %s\n", elapsed)
 	}
 }
 
