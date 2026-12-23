@@ -340,7 +340,7 @@ func NotifyOutdatedAlliance(
 		"and contact any Editor. Otherwise, click the button below. This will be acknowledged and you will not be disturbed for another month.\n\n" +
 		"⚠️ If you want to **RETIRE**, join https://discord.gg/AVtgkcRgFs and contact any Editor for further information."
 
-	embed, components := shared.NewAllianceEmbed(s, mdb, alliance, rankInfo, true, *alliance.RepresentativeID)
+	embed, components := shared.NewAllianceEmbed(s, mdb, *alliance, rankInfo, true, *alliance.RepresentativeID)
 	message := discordgo.MessageSend{
 		Content:    baseMsg,
 		Embeds:     []*discordgo.MessageEmbed{embed},
