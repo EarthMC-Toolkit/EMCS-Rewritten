@@ -276,6 +276,7 @@ func serverInfoTask(s *discordgo.Session, mdb *database.Database) {
 	}
 }
 
+// TODO: probably throw out code in the iterator killing efficiency
 func allianceMaintenanceTask(s *discordgo.Session, mdb *database.Database) {
 	logutil.Space()
 	logutil.Logln(logutil.BLUEBG, "[OnReady]: Running AllianceMaintenance task...")
