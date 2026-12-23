@@ -196,13 +196,14 @@ func NewAllianceEmbed(
 		b.AddButton("Join discord", discordgo.LinkButton, inviteURL, &DISCORD_EMOJI, nil)
 	}
 
-	if maintenanced[0].(bool) == true {
+	if len(maintenanced) > 0 && maintenanced[0].(bool) == true {
+		customID := fmt.Sprintf("alliance_maintenance_all_correct:%s:%s", maintenanced[1].(string), a.Identifier)
 		b.AddButton(
 			"All correct",
 			discordgo.PrimaryButton,
-			fmt.Sprintf("alliance_maintenance_all_correct:%s:%s", maintenanced[1].(string), a.Identifier),
+			"",
 			&discordgo.ComponentEmoji{Name: "✅"},
-			nil,
+			&customID,
 		)
 	}
 
