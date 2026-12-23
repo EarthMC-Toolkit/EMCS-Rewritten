@@ -3,7 +3,9 @@ package events
 
 import (
 	"emcsrw/internal/bot/slashcommands"
+	"emcsrw/pkg/config"
 	"emcsrw/pkg/utils/discordutil"
+	"fmt"
 	"log"
 	"runtime/debug"
 	"strings"
@@ -25,6 +27,33 @@ func OnButtonInteractionCreate(s *discordgo.Session, i *discordgo.InteractionCre
 
 	data := i.MessageComponentData()
 	if data.ComponentType != discordgo.ButtonComponent {
+		return
+	}
+
+	if rest, ok := strings.CutPrefix(data.CustomID, "alliance_maintenance_all_correct:"); ok {
+		ids := strings.SplitN(rest, ":", 2)
+		uid, aid := ids[0], ids[1]
+		var clickerID string
+		if i.User != nil {
+			clickerID = i.User.ID
+		} else if i.Member != nil && i.Member.User != nil {
+			clickerID = i.Member.User.ID
+		}
+
+		if clickerID != uid {
+			// Silent return lol
+			return
+		}
+
+		discordutil.SendReply(s, i.Interaction, &discordgo.InteractionResponseData{
+			Content: "You reported on your alliance status.",
+			Flags:   discordgo.MessageFlagsEphemeral,
+		})
+
+		cid, err := config.GetEnviroVar("EDITOR_CHAT_CHANNEL_ID")
+		if err == nil {
+			_, err = s.ChannelMessageSend(cid, fmt.Sprintf("<@%s> confirmed that their alliance (%s) is updated.", uid, aid))
+		}
 		return
 	}
 

@@ -25,7 +25,7 @@ var npcRgx = regexp.MustCompile(`^NPC\d+$`)
 func NewAllianceEmbed(
 	s *discordgo.Session, mdb *database.Database,
 	a database.Alliance, rankInfo *database.AllianceRankInfo,
-	maintenanced ...bool,
+	maintenanced ...any,
 ) (*discordgo.MessageEmbed, []discordgo.MessageComponent) {
 	playerStore, err := database.GetStore(mdb, database.PLAYERS_STORE)
 	if err != nil {
@@ -196,12 +196,11 @@ func NewAllianceEmbed(
 		b.AddButton("Join discord", discordgo.LinkButton, inviteURL, &DISCORD_EMOJI, nil)
 	}
 
-	// TODO: Make the button actually work
-	if maintenanced[0] == true {
+	if maintenanced[0].(bool) == true {
 		b.AddButton(
 			"All correct",
 			discordgo.PrimaryButton,
-			"all_correct",
+			fmt.Sprintf("alliance_maintenance_all_correct:%s:%s", maintenanced[1].(string), a.Identifier),
 			&discordgo.ComponentEmoji{Name: "✅"},
 			nil,
 		)
