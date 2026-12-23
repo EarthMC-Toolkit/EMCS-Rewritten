@@ -335,7 +335,11 @@ func allianceMaintenanceTask(s *discordgo.Session, mdb *database.Database) {
 				continue
 			}
 
-			// TODO: Fallback to ping in configured channel
+			cid, err := config.GetEnviroVar("ALLIANCE_EDITING_CHANNEL_ID")
+			if err == nil {
+				// It won't check if user is in guild, fix it or leave
+				_, err = s.ChannelMessageSendComplex(cid, &message)
+			}
 		}
 	}
 
