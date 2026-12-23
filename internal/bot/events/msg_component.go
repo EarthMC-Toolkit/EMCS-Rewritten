@@ -53,6 +53,23 @@ func OnButtonInteractionCreate(s *discordgo.Session, i *discordgo.InteractionCre
 			Flags:   discordgo.MessageFlagsEphemeral,
 		})
 
+		// Set alliance to updated
+		mdb, err := database.Get(shared.ACTIVE_MAP)
+		if err != nil {
+			return
+		}
+		allianceStore, err := database.GetStore(mdb, database.ALLIANCES_STORE)
+		if err != nil {
+			return
+		}
+		allianceByID := allianceStore.EntriesFunc(func(a database.Alliance) string {
+			return a.Identifier
+		})
+		alliance := allianceByID[aid]
+		alliance.SetUpdated()
+		allianceStore.Set(strings.ToLower(aid), alliance)
+
+		// Notify editors
 		cid, err := config.GetEnviroVar("EDITOR_CHAT_CHANNEL_ID")
 		if err == nil {
 			_, err = s.ChannelMessageSend(cid, fmt.Sprintf("<@%s> confirmed that their alliance (%s) is updated.", uid, aid))
