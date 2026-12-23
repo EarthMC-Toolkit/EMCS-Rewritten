@@ -317,14 +317,16 @@ func allianceMaintenanceTask(s *discordgo.Session, mdb *database.Database) {
 				continue
 			}
 
+			baseMsg := fmt.Sprintf("<@%s>", *alliance.RepresentativeID) +
+				", you need to report at least once a month on the status of the alliance you represent for the EarthMC Stats registry. " +
+				"**Compare ALL current and recorded statistics below, record by record.** If you find any inaccuracies, join https://discord.gg/AVtgkcRgFs " +
+				"and contact any Editor. Otherwise, click the button below. This will be acknowledged and you will not be disturbed for another month.\n\n" +
+				"⚠️ If you want to **RETIRE**, join https://discord.gg/AVtgkcRgFs and contact any Editor for further information."
+
 			embed, components := shared.NewAllianceEmbed(s, mdb, alliance, rankInfo, true, *alliance.RepresentativeID)
 			message := discordgo.MessageSend{
-				Content: fmt.Sprintf("<@%s>", *alliance.RepresentativeID) +
-					", you need to report at least once a month on the status of the alliance you represent for the EarthMC Stats registry. " +
-					"**Compare ALL current and recorded statistics below, record by record.** If you find any inaccuracies, join https://discord.gg/AVtgkcRgFs " +
-					"and contact any Editor. Otherwise, click the button below. This will be acknowledged and you will not be disturbed for another month.\n\n" +
-					"⚠️ If you want to **RETIRE**, join https://discord.gg/AVtgkcRgFs and contact any Editor for further information.",
-				Embeds: []*discordgo.MessageEmbed{embed},
+				Content:    baseMsg,
+				Embeds:     []*discordgo.MessageEmbed{embed},
 				Components: components,
 			}
 
@@ -337,6 +339,7 @@ func allianceMaintenanceTask(s *discordgo.Session, mdb *database.Database) {
 				continue
 			}
 
+			message.Content = strings.ReplaceAll(message.Content, "join https://discord.gg/AVtgkcRgFs and ", "")
 			cid, err := config.GetEnviroVar("ALLIANCE_EDITING_CHANNEL_ID")
 			if err == nil {
 				// It won't check if user is in guild, fix it or leave
