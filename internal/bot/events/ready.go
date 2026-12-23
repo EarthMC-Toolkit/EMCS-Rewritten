@@ -276,7 +276,6 @@ func serverInfoTask(s *discordgo.Session, mdb *database.Database) {
 	}
 }
 
-// TODO: probably throw out code in the iterator killing efficiency
 func allianceMaintenanceTask(s *discordgo.Session, mdb *database.Database) {
 	logutil.Space()
 	logutil.Logln(logutil.BLUEBG, "[OnReady]: Running AllianceMaintenance task...")
@@ -298,57 +297,7 @@ func allianceMaintenanceTask(s *discordgo.Session, mdb *database.Database) {
 
 		alliancesIter := maps.Values(alliances)
 		for alliance := range alliancesIter {
-
-			if alliance.RepresentativeID == nil {
-				continue
-			}
-
-			// Try to DM representative
-			dmFailed := false
-			channel, err := s.UserChannelCreate(*alliance.RepresentativeID)
-			if err != nil {
-				dmFailed = true
-			}
-
-			// Get alliance rank
-			rankInfo, err := database.GetRankInfo(&alliance, mdb)
-			if err != nil {
-				fmt.Print(err)
-				continue
-			}
-
-			baseMsg := fmt.Sprintf("<@%s>", *alliance.RepresentativeID) +
-				", you need to report at least once a month on the status of the alliance you represent for the EarthMC Stats registry. " +
-				"**Compare ALL current and recorded statistics below, record by record.** If you find any inaccuracies, join https://discord.gg/AVtgkcRgFs " +
-				"and contact any Editor. Otherwise, click the button below. This will be acknowledged and you will not be disturbed for another month.\n\n" +
-				"⚠️ If you want to **RETIRE**, join https://discord.gg/AVtgkcRgFs and contact any Editor for further information."
-
-			embed, components := shared.NewAllianceEmbed(s, mdb, alliance, rankInfo, true, *alliance.RepresentativeID)
-			message := discordgo.MessageSend{
-				Content:    baseMsg,
-				Embeds:     []*discordgo.MessageEmbed{embed},
-				Components: components,
-			}
-
-			_, err = s.ChannelMessageSendComplex(channel.ID, &message)
-			if err != nil {
-				dmFailed = true
-			}
-
-			if dmFailed == false {
-				continue
-			}
-
-			message.Content = strings.ReplaceAll(message.Content, "join https://discord.gg/AVtgkcRgFs and ", "")
-			cid, err := config.GetEnviroVar("ALLIANCE_EDITING_CHANNEL_ID")
-			if err == nil {
-				// It won't check if user is in guild, fix it or leave
-				_, err = s.ChannelMessageSendComplex(cid, &message)
-			} else {
-				logutil.Printf(logutil.YELLOW, "\nWARN | ALLIANCE_EDITING_CHANNEL_ID not set. Could not fall back to pinging %s representing %s.\n",
-					*alliance.RepresentativeID, alliance.Identifier,
-				)
-			}
+			NotifyOutdatedAlliance(&alliance, mdb, s)
 		}
 	}
 
@@ -359,6 +308,63 @@ func allianceMaintenanceTask(s *discordgo.Session, mdb *database.Database) {
 	} else {
 		elapsed := utils.FormatElapsed(time.Since(start))
 		logutil.Logf(logutil.GREEN, "[OnReady]: Finished AllianceMaintenance task. Took: %s\n", elapsed)
+	}
+}
+
+// TODO: probably throw out code in the iterator killing efficiency
+func NotifyOutdatedAlliance(
+	alliance *database.Alliance, mdb *database.Database,
+	s *discordgo.Session,
+) {
+	if alliance.RepresentativeID == nil {
+		return
+	}
+
+	// Try to DM representative
+	dmFailed := false
+	channel, err := s.UserChannelCreate(*alliance.RepresentativeID)
+	if err != nil {
+		dmFailed = true
+	}
+
+	// Get alliance rank
+	rankInfo, err := database.GetRankInfo(alliance, mdb)
+	if err != nil {
+		fmt.Print(err)
+		return
+	}
+
+	baseMsg := fmt.Sprintf("<@%s>", *alliance.RepresentativeID) +
+		", you need to report at least once a month on the status of the alliance you represent for the EarthMC Stats registry. " +
+		"**Compare ALL current and recorded statistics below, record by record.** If you find any inaccuracies, join https://discord.gg/AVtgkcRgFs " +
+		"and contact any Editor. Otherwise, click the button below. This will be acknowledged and you will not be disturbed for another month.\n\n" +
+		"⚠️ If you want to **RETIRE**, join https://discord.gg/AVtgkcRgFs and contact any Editor for further information."
+
+	embed, components := shared.NewAllianceEmbed(s, mdb, alliance, rankInfo, true, *alliance.RepresentativeID)
+	message := discordgo.MessageSend{
+		Content:    baseMsg,
+		Embeds:     []*discordgo.MessageEmbed{embed},
+		Components: components,
+	}
+
+	_, err = s.ChannelMessageSendComplex(channel.ID, &message)
+	if err != nil {
+		dmFailed = true
+	}
+
+	if dmFailed == false {
+		return
+	}
+
+	message.Content = strings.ReplaceAll(message.Content, "join https://discord.gg/AVtgkcRgFs and ", "")
+	cid, err := config.GetEnviroVar("ALLIANCE_EDITING_CHANNEL_ID")
+	if err == nil {
+		// It won't check if user is in guild, fix it or leave
+		_, err = s.ChannelMessageSendComplex(cid, &message)
+	} else {
+		logutil.Printf(logutil.YELLOW, "\nWARN | ALLIANCE_EDITING_CHANNEL_ID not set. Could not fall back to pinging %s representing %s.\n",
+			*alliance.RepresentativeID, alliance.Identifier,
+		)
 	}
 }
 
