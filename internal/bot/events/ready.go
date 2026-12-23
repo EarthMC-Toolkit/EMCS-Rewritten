@@ -310,21 +310,10 @@ func allianceMaintenanceTask(s *discordgo.Session, mdb *database.Database) {
 			}
 
 			// Get alliance rank
-			// TODO: it's duplicated code so get rid of it
-			nationStore, err := database.GetStore(mdb, database.NATIONS_STORE)
-			var rankInfo *database.AllianceRankInfo
-			if err == nil {
-				alliancesRankInfo, _ := database.GetRankedAlliances(
-					allianceStore,
-					nationStore,
-					database.DEFAULT_ALLIANCE_WEIGHTS,
-				)
-
-				if info, ok := alliancesRankInfo[alliance.UUID]; ok {
-					rankInfo = &info
-				}
-			} else {
+			rankInfo, err := database.GetRankInfo(&alliance, mdb)
+			if err != nil {
 				fmt.Print(err)
+				continue
 			}
 
 			embed, _ := shared.NewAllianceEmbed(s, mdb, alliance, rankInfo, true)
