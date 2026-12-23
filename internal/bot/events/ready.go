@@ -329,7 +329,7 @@ func allianceMaintenanceTask(s *discordgo.Session, mdb *database.Database) {
 
 			embed, _ := shared.NewAllianceEmbed(s, mdb, alliance, rankInfo, true)
 			message := discordgo.MessageSend{
-				Content: fmt.Sprintf("<@%s>", alliance.RepresentativeID) +
+				Content: fmt.Sprintf("<@%s>", *alliance.RepresentativeID) +
 					", you need to report once a month on the alliance status you are representing for the EarthMC Stats registry. " +
 					"**Compare ALL current and recorded statistics below.** If you find any inaccuracy, join https://discord.gg/AVtgkcRgFs " +
 					"and contact any Editor. " +
