@@ -3,6 +3,8 @@ package events
 
 import (
 	"emcsrw/internal/bot/slashcommands"
+	"emcsrw/internal/database"
+	"emcsrw/internal/shared"
 	"emcsrw/pkg/config"
 	"emcsrw/pkg/utils/discordutil"
 	"fmt"
@@ -30,7 +32,10 @@ func OnButtonInteractionCreate(s *discordgo.Session, i *discordgo.InteractionCre
 		return
 	}
 
+	// Handle when user clicks "All correct" button during monthly alliance maintenance report
 	if rest, ok := strings.CutPrefix(data.CustomID, "alliance_maintenance_all_correct:"); ok {
+
+		// Get user and alliance ids
 		ids := strings.SplitN(rest, ":", 2)
 		uid, aid := ids[0], ids[1]
 		var clickerID string
@@ -40,6 +45,7 @@ func OnButtonInteractionCreate(s *discordgo.Session, i *discordgo.InteractionCre
 			clickerID = i.Member.User.ID
 		}
 
+		// Reply accordingly
 		if clickerID != uid {
 			discordutil.SendReply(s, i.Interaction, &discordgo.InteractionResponseData{
 				Content: "You can't do it, duh.",
@@ -48,6 +54,7 @@ func OnButtonInteractionCreate(s *discordgo.Session, i *discordgo.InteractionCre
 			return
 		}
 
+		// TODO: Disable the button. Now, reps can spam it, but then The Ban Hammer Will Speak!
 		discordutil.SendReply(s, i.Interaction, &discordgo.InteractionResponseData{
 			Content: "You reported on your alliance status.",
 			Flags:   discordgo.MessageFlagsEphemeral,
