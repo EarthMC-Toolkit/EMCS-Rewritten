@@ -341,6 +341,10 @@ func allianceMaintenanceTask(s *discordgo.Session, mdb *database.Database) {
 			if err == nil {
 				// It won't check if user is in guild, fix it or leave
 				_, err = s.ChannelMessageSendComplex(cid, &message)
+			} else {
+				logutil.Printf(logutil.YELLOW, "\nWARN | ALLIANCE_EDITING_CHANNEL_ID not set. Could not fall back to pinging %s representing %s.\n",
+					*alliance.RepresentativeID, alliance.Identifier,
+				)
 			}
 		}
 	}

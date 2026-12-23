@@ -7,6 +7,7 @@ import (
 	"emcsrw/internal/shared"
 	"emcsrw/pkg/config"
 	"emcsrw/pkg/utils/discordutil"
+	"emcsrw/pkg/utils/logutil"
 	"fmt"
 	"log"
 	"runtime/debug"
@@ -80,6 +81,8 @@ func OnButtonInteractionCreate(s *discordgo.Session, i *discordgo.InteractionCre
 		cid, err := config.GetEnviroVar("EDITOR_CHAT_CHANNEL_ID")
 		if err == nil {
 			_, err = s.ChannelMessageSend(cid, fmt.Sprintf("<@%s> confirmed that their alliance (%s) is updated.", uid, aid))
+		} else {
+			logutil.Printf(logutil.YELLOW, "\nWARN | EDITOR_CHAT_CHANNEL_ID not set. User %s confirmed that their alliance (%s) is updated.\n", uid, aid)
 		}
 		return
 	}
