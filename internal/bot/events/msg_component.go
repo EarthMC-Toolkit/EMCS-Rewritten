@@ -41,7 +41,10 @@ func OnButtonInteractionCreate(s *discordgo.Session, i *discordgo.InteractionCre
 		}
 
 		if clickerID != uid {
-			// Silent return lol
+			discordutil.SendReply(s, i.Interaction, &discordgo.InteractionResponseData{
+				Content: "You can't do it, duh.",
+				Flags:   discordgo.MessageFlagsEphemeral,
+			})
 			return
 		}
 
