@@ -274,21 +274,10 @@ func queryAlliance(s *discordgo.Session, i *discordgo.Interaction, cdata discord
 		return err
 	}
 
-	nationStore, err := database.GetStore(mdb, database.NATIONS_STORE)
-
-	var rankInfo *database.AllianceRankInfo
-	if err == nil {
-		alliancesRankInfo, _ := database.GetRankedAlliances(
-			allianceStore,
-			nationStore,
-			database.DEFAULT_ALLIANCE_WEIGHTS,
-		)
-
-		if info, ok := alliancesRankInfo[alliance.UUID]; ok {
-			rankInfo = &info
-		}
-	} else {
-		fmt.Print(err)
+	rankInfo, err := database.GetRankInfo(alliance, mdb)
+	if err != nil {
+		_, err := discordutil.FollowupContent(s, i, fmt.Sprintf("Could not get rank of alliance by identifier: `%s`.", ident), true)
+		return err
 	}
 
 	embed, components := shared.NewAllianceEmbed(s, mdb, *alliance, rankInfo)
