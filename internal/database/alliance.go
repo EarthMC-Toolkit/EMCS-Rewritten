@@ -329,3 +329,29 @@ func (a ChildAlliances) NationIds() sets.Set[string] {
 
 	return s
 }
+
+func GetRankInfo(
+	alliance *Alliance, mdb *Database,
+) (*AllianceRankInfo, error) {
+	allianceStore, errA := GetStore(mdb, ALLIANCES_STORE)
+	nationStore, errN := GetStore(mdb, NATIONS_STORE)
+
+	var rankInfo *AllianceRankInfo
+	if errA == nil && errN == nil {
+		alliancesRankInfo, _ := GetRankedAlliances(
+			allianceStore,
+			nationStore,
+			DEFAULT_ALLIANCE_WEIGHTS,
+		)
+
+		if info, ok := alliancesRankInfo[alliance.UUID]; ok {
+			rankInfo = &info
+		}
+	} else {
+		return nil, fmt.Errorf(
+			"Could not get alliance rank of %s because alliance or nation store was not available", alliance.Identifier,
+		)
+	}
+
+	return rankInfo, nil
+}

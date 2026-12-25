@@ -3,7 +3,12 @@ package events
 
 import (
 	"emcsrw/internal/bot/slashcommands"
+	"emcsrw/internal/database"
+	"emcsrw/internal/shared"
+	"emcsrw/pkg/config"
 	"emcsrw/pkg/utils/discordutil"
+	"emcsrw/pkg/utils/logutil"
+	"fmt"
 	"log"
 	"runtime/debug"
 	"strings"
@@ -25,6 +30,60 @@ func OnButtonInteractionCreate(s *discordgo.Session, i *discordgo.InteractionCre
 
 	data := i.MessageComponentData()
 	if data.ComponentType != discordgo.ButtonComponent {
+		return
+	}
+
+	// Handle when user clicks "All correct" button during monthly alliance maintenance report
+	if rest, ok := strings.CutPrefix(data.CustomID, "alliance_maintenance_all_correct:"); ok {
+
+		// Get user and alliance ids
+		ids := strings.SplitN(rest, ":", 2)
+		uid, aid := ids[0], ids[1]
+		var clickerID string
+		if i.User != nil {
+			clickerID = i.User.ID
+		} else if i.Member != nil && i.Member.User != nil {
+			clickerID = i.Member.User.ID
+		}
+
+		// Reply accordingly
+		if clickerID != uid {
+			discordutil.SendReply(s, i.Interaction, &discordgo.InteractionResponseData{
+				Content: "You can't do it, duh.",
+				Flags:   discordgo.MessageFlagsEphemeral,
+			})
+			return
+		}
+
+		// TODO: Disable the button. Now, reps can spam it, but then The Ban Hammer Will Speak!
+		discordutil.SendReply(s, i.Interaction, &discordgo.InteractionResponseData{
+			Content: "You reported on your alliance status.",
+			Flags:   discordgo.MessageFlagsEphemeral,
+		})
+
+		// Set alliance to updated
+		mdb, err := database.Get(shared.ACTIVE_MAP)
+		if err != nil {
+			return
+		}
+		allianceStore, err := database.GetStore(mdb, database.ALLIANCES_STORE)
+		if err != nil {
+			return
+		}
+		allianceByID := allianceStore.EntriesFunc(func(a database.Alliance) string {
+			return a.Identifier
+		})
+		alliance := allianceByID[aid]
+		alliance.SetUpdated()
+		allianceStore.Set(strings.ToLower(aid), alliance)
+
+		// Notify editors
+		cid, err := config.GetEnviroVar("EDITOR_CHAT_CHANNEL_ID")
+		if err == nil {
+			_, err = s.ChannelMessageSend(cid, fmt.Sprintf("<@%s> confirmed that their alliance (%s) is updated.", uid, aid))
+		} else {
+			logutil.Printf(logutil.YELLOW, "\nWARN | EDITOR_CHAT_CHANNEL_ID not set. User %s confirmed that their alliance (%s) is updated.\n", uid, aid)
+		}
 		return
 	}
 

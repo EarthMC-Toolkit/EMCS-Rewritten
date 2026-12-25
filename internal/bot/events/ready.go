@@ -2,6 +2,7 @@ package events
 
 import (
 	"fmt"
+	"maps"
 	"strings"
 	"sync"
 	"time"
@@ -47,6 +48,7 @@ func OnReady(s *discordgo.Session, r *discordgo.Ready) {
 		scheduler.Instance.Schedule("DataUpdate", func() { dataUpdateTask(s, mdb) }, true, 1*time.Minute)
 		scheduler.Instance.Schedule("ServerInfo", func() { serverInfoTask(s, mdb) }, true, 30*time.Second)
 		scheduler.Instance.Schedule("FallingTowns", func() { fallingTownsTask(mdb) }, true, 90*time.Second)
+		scheduler.Instance.Schedule("AllianceMaintenance", func() { allianceMaintenanceTask(s, mdb) }, true, 24*time.Hour)
 
 		if cid, err := config.GetEnviroVar("NEWS_CHANNEL_ID"); err == nil {
 			scheduler.Instance.Schedule("NewsEntries", func() { newsTask(s, cid, mdb) }, true, 2*time.Minute)
@@ -271,6 +273,100 @@ func serverInfoTask(s *discordgo.Session, mdb *database.Database) {
 		if err := serverStore.WriteSnapshot(); err != nil {
 			logutil.Printf(logutil.RED, "\nERR | server store failed to write snapshot:\n\t%s", err)
 		}
+	}
+}
+
+func allianceMaintenanceTask(s *discordgo.Session, mdb *database.Database) {
+	logutil.Space()
+	logutil.Logln(logutil.BLUEBG, "[OnReady]: Running AllianceMaintenance task...")
+
+	start := time.Now()
+
+	allianceStore, err := database.GetStore(mdb, database.ALLIANCES_STORE)
+	if err == nil {
+		alliances := allianceStore.Entries()
+
+		// Throw out updated alliances
+		maps.DeleteFunc(alliances, func(_ string, alliance database.Alliance) bool {
+			isUpToDate := false
+			if alliance.UpdatedTimestamp == nil {
+				return isUpToDate
+			}
+			time30d := time.Now().Add(-1 * 24 * time.Hour)
+			inactiveThreshold := uint64(time30d.UnixMilli())
+			isUpToDate = *alliance.UpdatedTimestamp > inactiveThreshold
+			return isUpToDate
+		})
+
+		alliancesIter := maps.Values(alliances)
+		for alliance := range alliancesIter {
+			NotifyOutdatedAlliance(&alliance, mdb, s)
+		}
+	}
+
+	logutil.Space() // use \n without log.Printf messing up date/time
+	if err != nil {
+		logutil.Logln(logutil.REDBG, "[OnReady]: Failed AllianceMaintenance task:")
+		logutil.Printf(logutil.RED, "%s\n", err)
+	} else {
+		elapsed := utils.FormatElapsed(time.Since(start))
+		logutil.Logf(logutil.GREEN, "[OnReady]: Finished AllianceMaintenance task. Took: %s\n", elapsed)
+	}
+}
+
+func NotifyOutdatedAlliance(
+	alliance *database.Alliance, mdb *database.Database,
+	s *discordgo.Session,
+) {
+	if alliance.RepresentativeID == nil {
+		return
+	}
+
+	// Try to DM representative
+	dmFailed := false
+	channel, err := s.UserChannelCreate(*alliance.RepresentativeID)
+	if err != nil {
+		dmFailed = true
+	}
+
+	// Get alliance rank
+	rankInfo, err := database.GetRankInfo(alliance, mdb)
+	if err != nil {
+		fmt.Print(err)
+		return
+	}
+
+	baseMsg := fmt.Sprintf("<@%s>", *alliance.RepresentativeID) +
+		", you need to report at least once a month on the status of the alliance you represent for the EarthMC Stats registry. " +
+		"**Compare ALL current and recorded statistics below, record by record.** If you find any inaccuracies, join https://discord.gg/AVtgkcRgFs " +
+		"and contact any Editor. Otherwise, click the button below. This will be acknowledged and you will not be disturbed for another month.\n\n" +
+		"⚠️ If you want to **RETIRE**, join https://discord.gg/AVtgkcRgFs and contact any Editor for further information."
+
+	embed, components := shared.NewAllianceEmbed(s, mdb, *alliance, rankInfo, true, *alliance.RepresentativeID)
+	message := discordgo.MessageSend{
+		Content:    baseMsg,
+		Embeds:     []*discordgo.MessageEmbed{embed},
+		Components: components,
+	}
+
+	_, err = s.ChannelMessageSendComplex(channel.ID, &message)
+	if err != nil {
+		dmFailed = true
+	}
+
+	if dmFailed == false {
+		return
+	}
+
+	message.Content = strings.ReplaceAll(message.Content, "join https://discord.gg/AVtgkcRgFs and ", "")
+	cid, err := config.GetEnviroVar("ALLIANCE_EDITING_CHANNEL_ID")
+	if err == nil {
+		// It won't check if user is in guild, fix it or leave
+		_, err = s.ChannelMessageSendComplex(cid, &message)
+	} else {
+		logutil.Printf(logutil.YELLOW, "\nWARN | ALLIANCE_EDITING_CHANNEL_ID not set. Could not fall back to pinging %s representing %s.\n",
+			*alliance.RepresentativeID, alliance.Identifier,
+		)
 	}
 }
 
