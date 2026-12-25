@@ -288,11 +288,14 @@ func allianceMaintenanceTask(s *discordgo.Session, mdb *database.Database) {
 
 		// Throw out updated alliances
 		maps.DeleteFunc(alliances, func(_ string, alliance database.Alliance) bool {
+			isUpToDate := false
 			if alliance.UpdatedTimestamp == nil {
-				return false
+				return isUpToDate
 			}
-			condition := (uint64(time.Now().UnixMilli()) - *alliance.UpdatedTimestamp) < 1000*3600*24*30
-			return condition
+			time30d := time.Now().Add(-1 * 24 * time.Hour)
+			inactiveThreshold := uint64(time30d.UnixMilli())
+			isUpToDate = *alliance.UpdatedTimestamp > inactiveThreshold
+			return isUpToDate
 		})
 
 		alliancesIter := maps.Values(alliances)
@@ -311,7 +314,6 @@ func allianceMaintenanceTask(s *discordgo.Session, mdb *database.Database) {
 	}
 }
 
-// TODO: probably throw out code in the iterator killing efficiency
 func NotifyOutdatedAlliance(
 	alliance *database.Alliance, mdb *database.Database,
 	s *discordgo.Session,
