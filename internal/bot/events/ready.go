@@ -292,7 +292,7 @@ func allianceMaintenanceTask(s *discordgo.Session, mdb *database.Database) {
 			if alliance.UpdatedTimestamp == nil {
 				return isUpToDate
 			}
-			time30d := time.Now().Add(-1 * 24 * time.Hour)
+			time30d := time.Now().Add(-30 * 24 * time.Hour)
 			inactiveThreshold := uint64(time30d.UnixMilli())
 			isUpToDate = *alliance.UpdatedTimestamp > inactiveThreshold
 			return isUpToDate
