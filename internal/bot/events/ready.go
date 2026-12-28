@@ -344,7 +344,7 @@ The following alliances require your attention:
 
 You will be next pinged <t:%d:R>.
 If you no longer wish to represent an alliance, let an Editor know. Otherwise, the alliance will be considered for deletion.`,
-	allianceList, discordutil.SERVER_INVITE_LINK, allianceLink, nextReminderUnix)
+		allianceList, discordutil.SERVER_INVITE_LINK, allianceLink, nextReminderUnix)
 
 	// NOTE: I don't think it's important to have the rank info for this notification, at least right now.
 	// rankInfo, err := database.GetRankInfo(alliance, mdb)
@@ -353,7 +353,7 @@ If you no longer wish to represent an alliance, let an Editor know. Otherwise, t
 	// 	return
 	// }
 
-	customID := fmt.Sprintf("alliance_maintenance_all_correct:%s:%s", *alliance.RepresentativeID, alliance.Identifier)
+	customID := fmt.Sprintf("alliance_maintenance_all_correct:%s", alliance.Identifier)
 
 	embed, _ := shared.NewAllianceEmbed(s, mdb, *alliance, nil)
 	b := discordutil.NewMessageBuilder().
