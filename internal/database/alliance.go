@@ -133,14 +133,13 @@ func DisbandAlliances(allianceStore *store.Store[Alliance], alliances ...Allianc
 	return allianceStore.WriteSnapshot()
 }
 
-func (a Alliance) IsInactive() bool {
+func (a Alliance) IsInactive(threshold time.Time) bool {
 	if a.UpdatedTimestamp == nil {
 		return false // The alliance is likely broken as this should always be set at some point (but it isn't inactive per-se).
 	}
 
-	// Consider an alliance inactive if it hasn't been updated in the last 30 days.
-	time30d := time.Now().Add(-30 * 24 * time.Hour)
-	inactiveThreshold := uint64(time30d.UnixMilli())
+	// Consider an alliance inactive if it hasn't been updated since the threshold.
+	inactiveThreshold := uint64(threshold.UnixMilli())
 	return *a.UpdatedTimestamp < inactiveThreshold
 }
 

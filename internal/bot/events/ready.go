@@ -285,13 +285,12 @@ func allianceMaintenanceTask(s *discordgo.Session, mdb *database.Database) {
 
 	allianceStore, err := database.GetStore(mdb, database.ALLIANCES_STORE)
 	if err == nil {
-		inactiveThreshold := uint64(time.Now().Add(-30 * 24 * time.Hour).UnixMilli())
-		inactiveAlliances := allianceStore.FindAll(func(alliance database.Alliance) bool {
-			return alliance.UpdatedTimestamp == nil || *alliance.UpdatedTimestamp <= inactiveThreshold
+		inactiveThreshold := time.Now().Add(-30 * 24 * time.Hour)
+		inactiveAlliances := allianceStore.FindAll(func(a database.Alliance) bool {
+			return a.IsInactive(inactiveThreshold)
 		})
-
-		for _, alliance := range inactiveAlliances {
-			NotifyInactiveAlliance(s, mdb, &alliance)
+		for _, a := range inactiveAlliances {
+			NotifyInactiveAlliance(s, mdb, &a)
 		}
 	}
 
