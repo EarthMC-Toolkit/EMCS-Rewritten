@@ -322,7 +322,9 @@ func NotifyInactiveAlliance(s *discordgo.Session, mdb *database.Database, allian
 
 	allianceList := fmt.Sprintf("- *%s / %s*", alliance.Identifier, alliance.Label)
 
-	// TODO: FIX HERE ASAP!
+
+	nextReminderUnix := time.Now().Add(30 * 24 * time.Hour).Unix()
+
 	msgContent := fmt.Sprintf(`## ⚠️ Monthly Representative Update ⚠️
 The following alliances require your attention:
 %s
@@ -333,8 +335,9 @@ The following alliances require your attention:
 3. Report any changes to the alliances you represent. If there are none, click the "All correct" button below.
 - **TIP**: Compare the alliance data below to your own records to find discrepancies or entries that need updating.
 
-You will be next pinged on `+"`30th January 2027`"+`.
-If you no longer wish to represent an alliance, let an Editor know. Otherwise, the alliance will be considered for deletion.`, allianceList, discordutil.SERVER_INVITE_LINK)
+You will be next pinged <t:%d:R>.
+If you no longer wish to represent an alliance, let an Editor know. Otherwise, the alliance will be considered for deletion.`,
+	allianceList, discordutil.SERVER_INVITE_LINK, allianceLink, nextReminderUnix)
 
 	// NOTE: I don't think it's important to have the rank info for this notification, at least right now.
 	// rankInfo, err := database.GetRankInfo(alliance, mdb)
