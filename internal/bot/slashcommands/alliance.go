@@ -223,8 +223,6 @@ func handleAllCorrectButton(s *discordgo.Session, i *discordgo.Interaction, cust
 			return
 		}
 
-		// TODO: Also block if alliance is already updated
-
 		allianceStore, err := database.GetStoreForMap(shared.ACTIVE_MAP, database.ALLIANCES_STORE)
 		if err != nil {
 			return
@@ -236,6 +234,15 @@ func handleAllCorrectButton(s *discordgo.Session, i *discordgo.Interaction, cust
 			content += fmt.Sprintf("Please join the [EMC Toolkit](%s) discord and report your changes manually.", discordutil.SERVER_INVITE_LINK)
 			discordutil.SendReply(s, i, &discordgo.InteractionResponseData{
 				Content: content,
+				Flags:   discordgo.MessageFlagsEphemeral,
+			})
+			return
+		}
+
+		inactiveThreshold := uint64(time.Now().Add(-30 * 24 * time.Hour).UnixMilli())
+		if *a.UpdatedTimestamp > inactiveThreshold {
+			discordutil.SendReply(s, i, &discordgo.InteractionResponseData{
+				Content: "This alliance has been updated less than 30 days ago.",
 				Flags:   discordgo.MessageFlagsEphemeral,
 			})
 			return
