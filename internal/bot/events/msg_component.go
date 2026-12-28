@@ -69,15 +69,24 @@ func OnButtonInteractionCreate(s *discordgo.Session, i *discordgo.InteractionCre
 			return
 		}
 
-		// TODO: Disable the button. Now, reps can spam it, but then The Ban Hammer Will Speak!
+		alliance.SetUpdated()
+		ident := alliance.Identifier
+		allianceStore.Set(strings.ToLower(ident), alliance)
+
+		err = allianceStore.WriteSnapshot()
+		if err != nil {
+			logutil.Printf(logutil.RED, "\nERR | error saving updated alliance '%s'. failed to write snapshot\n%v", ident, err)
+			discordutil.SendReply(s, i.Interaction, &discordgo.InteractionResponseData{
+				Content: "An error occurred saving alliance update to the database. Check the console.",
+				Flags:   discordgo.MessageFlagsEphemeral,
+			})
+			return
+		}
+
 		discordutil.SendReply(s, i.Interaction, &discordgo.InteractionResponseData{
 			Content: "You reported on your alliance status.",
 			Flags:   discordgo.MessageFlagsEphemeral,
 		})
-
-		alliance.SetUpdated()
-		ident := alliance.Identifier
-		allianceStore.Set(strings.ToLower(ident), alliance)
 
 		// Notify editors
 		cid, err := config.GetEnviroVar("EDITOR_CHAT_CHANNEL_ID")
