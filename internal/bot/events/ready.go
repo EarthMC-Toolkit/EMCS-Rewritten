@@ -349,9 +349,11 @@ func NotifyOutdatedAlliance(
 		Components: components,
 	}
 
-	_, err = s.ChannelMessageSendComplex(channel.ID, &message)
-	if err != nil {
-		dmFailed = true
+	if dmFailed == false {
+		_, err = s.ChannelMessageSendComplex(channel.ID, &message)
+		if err != nil {
+			dmFailed = true
+		}
 	}
 
 	if dmFailed == false {
