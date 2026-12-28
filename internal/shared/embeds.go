@@ -188,6 +188,11 @@ func NewAllianceEmbed(
 		}
 	}
 
+	if len(maintenanced) < 2 {
+		maintenanced[0] = false
+		maintenanced[1] = ""
+	}
+
 	// TODO: Return the MessageBuilder itself or make a seperate component builder.
 	// 		 Building a whole message just for the components is confusing.
 	b := discordutil.NewMessageBuilder()
