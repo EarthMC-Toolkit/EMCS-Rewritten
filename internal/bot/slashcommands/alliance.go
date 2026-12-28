@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"emcsrw/internal/database"
 	"emcsrw/internal/shared"
+	"emcsrw/pkg/config"
 	"emcsrw/pkg/utils/collections"
 	"emcsrw/pkg/utils/discordutil"
 	"emcsrw/pkg/utils/logutil"
@@ -197,6 +198,70 @@ func (cmd AllianceCommand) HandleModal(s *discordgo.Session, i *discordgo.Intera
 	}
 
 	return nil
+}
+
+func (cmd AllianceCommand) HandleButton(s *discordgo.Session, i *discordgo.Interaction, customID string) error {
+	if strings.HasPrefix(customID, "alliance_maintenance_all_correct:") {
+		handleAllCorrectButton(s, i, customID)
+	}
+
+	return nil
+}
+
+// Handle when user clicks "All correct" button via the monthly alliance maintenance report that is sent to them.
+func handleAllCorrectButton(s *discordgo.Session, i *discordgo.Interaction, customID string) {
+	if rest, ok := strings.CutPrefix(customID, "alliance_maintenance_all_correct:"); ok {
+		ids := strings.SplitN(rest, ":", 2)
+		uid, aid := ids[0], ids[1] // Rep ID, Alliance ID
+
+		clickerID := discordutil.InteractionAuthor(i).ID
+		if clickerID != uid {
+			discordutil.SendReply(s, i, &discordgo.InteractionResponseData{
+				Content: "You aren't the representative of this alliance dumbfuck.",
+				Flags:   discordgo.MessageFlagsEphemeral,
+			})
+			return
+		}
+
+		allianceStore, err := database.GetStoreForMap(shared.ACTIVE_MAP, database.ALLIANCES_STORE)
+		if err != nil {
+			return
+		}
+		a, err := allianceStore.Get(strings.ToLower(aid))
+		if err != nil {
+			content := fmt.Sprintf("This alliance no longer exists under the identifier: `%s`. ", aid)
+			content += fmt.Sprintf("Please join the [EMC Toolkit](%s) discord and report your changes manually.", discordutil.SERVER_INVITE_LINK)
+			discordutil.SendReply(s, i, &discordgo.InteractionResponseData{
+				Content: content,
+				Flags:   discordgo.MessageFlagsEphemeral,
+			})
+			return
+		}
+
+		a.SetUpdated()                                       // Set the alliance's updated timestamp to now.
+		allianceStore.Set(strings.ToLower(a.Identifier), *a) // Save the updated alliance back to the store.
+
+		if err := allianceStore.WriteSnapshot(); err != nil {
+			logutil.Printf(logutil.RED, "ERROR | failed to write alliance store snapshot: %v\n", err)
+			// TODO: Probably want to notify the user (or just editors?) directly in Discord.
+		} else {
+			// TODO: Disable the button. Currently reps can spam it, but if so; The Ban Hammer will speak!
+			discordutil.SendReply(s, i, &discordgo.InteractionResponseData{
+				Content: "You reported on your alliance status.",
+				Flags:   discordgo.MessageFlagsEphemeral,
+			})
+
+			// Notify editors
+			cid, err := config.GetEnviroVar("EDITOR_CHAT_CHANNEL_ID")
+			if err == nil {
+				_, err = s.ChannelMessageSend(cid, fmt.Sprintf("<@%s> confirmed that their alliance (%s) is updated.", uid, aid))
+			} else {
+				logutil.Printf(logutil.YELLOW, "\nWARN | EDITOR_CHAT_CHANNEL_ID not set. User %s confirmed that their alliance (%s) is updated.\n", uid, aid)
+			}
+		}
+
+		return
+	}
 }
 
 func allianceIdentifierAutocomplete(

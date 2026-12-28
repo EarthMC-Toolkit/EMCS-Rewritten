@@ -44,7 +44,7 @@ func OnApplicationCommandInteractionCreate(s *discordgo.Session, i *discordgo.In
 
 	cmd, exists := slashcommands.Get(cmdName)
 	if !exists {
-		err := fmt.Errorf("Command '%s' is not in the local registry and may no longer exist!\nThe developer should ideally resync the command list with Discord.")
+		err := fmt.Errorf("Command '%s' is not in the local registry and may no longer exist!\nThe developer should ideally resync the command list with Discord.", cmdName)
 		discordutil.ReplyWithError(s, i.Interaction, err)
 	}
 

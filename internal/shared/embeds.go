@@ -25,7 +25,6 @@ var npcRgx = regexp.MustCompile(`^NPC\d+$`)
 func NewAllianceEmbed(
 	s *discordgo.Session, mdb *database.Database,
 	a database.Alliance, rankInfo *database.AllianceRankInfo,
-	maintenanced ...any,
 ) (*discordgo.MessageEmbed, []discordgo.MessageComponent) {
 	playerStore, err := database.GetStore(mdb, database.PLAYERS_STORE)
 	if err != nil {
@@ -191,20 +190,9 @@ func NewAllianceEmbed(
 	// TODO: Return the MessageBuilder itself or make a seperate component builder.
 	// 		 Building a whole message just for the components is confusing.
 	b := discordutil.NewMessageBuilder()
-	if a.Optional.DiscordCode != nil && maintenanced[0] == false {
+	if a.Optional.DiscordCode != nil {
 		inviteURL := fmt.Sprintf("https://discord.gg/%s", *a.Optional.DiscordCode)
 		b.AddButton("Join discord", discordgo.LinkButton, inviteURL, &DISCORD_EMOJI, nil)
-	}
-
-	if len(maintenanced) > 0 && maintenanced[0].(bool) == true {
-		customID := fmt.Sprintf("alliance_maintenance_all_correct:%s:%s", maintenanced[1].(string), a.Identifier)
-		b.AddButton(
-			"All correct",
-			discordgo.PrimaryButton,
-			"",
-			&discordgo.ComponentEmoji{Name: "✅"},
-			&customID,
-		)
 	}
 
 	return embed.Build(), b.BuildComponents()
