@@ -265,9 +265,9 @@ func handleAllCorrectButton(s *discordgo.Session, i *discordgo.Interaction, cust
 		// Notify editors
 		cid, err := config.GetEnviroVar("EDITOR_CHAT_CHANNEL_ID")
 		if err == nil {
-			_, err = s.ChannelMessageSend(cid, fmt.Sprintf("<@%s> confirmed that their alliance (%s) is updated.", clickerID, aid))
+			_, err = s.ChannelMessageSend(cid, fmt.Sprintf("<@%s> confirmed that their alliance (%s) is updated.", clickerID, allianceIdent))
 		} else {
-			logutil.Printf(logutil.YELLOW, "\nWARN | EDITOR_CHAT_CHANNEL_ID not set. User %s confirmed that their alliance (%s) is updated.\n", clickerID, aid)
+			logutil.Printf(logutil.YELLOW, "\nWARN | EDITOR_CHAT_CHANNEL_ID not set. User %s confirmed that their alliance (%s) is updated.\n", clickerID, allianceIdent)
 		}
 	}
 }
