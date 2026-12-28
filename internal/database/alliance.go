@@ -122,6 +122,28 @@ type Alliance struct {
 	Type             AllianceType      `json:"type"`             // Type of alliance. See AllianceType consts.
 }
 
+// Deletes the input alliances from the store and writes the changes to the database immediately
+// to make sure the changes stick without waiting for graceful shutdown (since the bot
+// could panic and not recover at any moment and the disband changes would be lost).
+func DisbandAlliances(allianceStore *store.Store[Alliance], alliances ...Alliance) (err error) {
+	for _, a := range alliances {
+		allianceStore.Delete(strings.ToLower(a.Identifier))
+	}
+
+	return allianceStore.WriteSnapshot()
+}
+
+func (a Alliance) IsInactive() bool {
+	if a.UpdatedTimestamp == nil {
+		return false // The alliance is likely broken as this should always be set at some point (but it isn't inactive per-se).
+	}
+
+	// Consider an alliance inactive if it hasn't been updated in the last 30 days.
+	time30d := time.Now().Add(-30 * 24 * time.Hour)
+	inactiveThreshold := uint64(time30d.UnixMilli())
+	return *a.UpdatedTimestamp < inactiveThreshold
+}
+
 func (a Alliance) CreatedTimestamp() uint64 {
 	return a.UUID >> 16
 }

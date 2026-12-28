@@ -568,3 +568,47 @@ func sendAllianceBackup(s *discordgo.Session, i *discordgo.Interaction, a *datab
 		fmt.Printf("could not send backup of alliance '%s'. channel send message failed\n%v", a.Identifier, err)
 	}
 }
+
+func disbandAlliance(s *discordgo.Session, i *discordgo.Interaction, cdata discordgo.ApplicationCommandInteractionData) error {
+	isSrEditor, _ := discordutil.HasRole(i.Member, SR_EDITOR_ROLE)
+	if !isSrEditor && !discordutil.IsDev(i) {
+		_, err := discordutil.EditReply(s, i, &discordgo.InteractionResponseData{
+			Content: "Only senior editors can disband alliances.",
+			Flags:   discordgo.MessageFlagsEphemeral,
+		})
+
+		return err
+	}
+
+	opt := cdata.GetOption("disband")
+	ident := opt.GetOption("identifier").StringValue()
+
+	allianceStore, err := database.GetStoreForMap(shared.ACTIVE_MAP, database.ALLIANCES_STORE)
+	if err != nil {
+		return err
+	}
+
+	a, _ := allianceStore.Find(func(a database.Alliance) bool {
+		return strings.EqualFold(a.Identifier, ident)
+	})
+	if a == nil {
+		_, err := discordutil.EditReply(s, i, &discordgo.InteractionResponseData{
+			Content: fmt.Sprintf("Cannot disband alliance `%s` as it does not exist.", ident),
+			Flags:   discordgo.MessageFlagsEphemeral,
+		})
+
+		return err
+	}
+
+	// Send disband notif and the alliance's json data to backup channel.
+	sendAllianceBackup(s, i, a, "disbanded")
+	if err = database.DisbandAlliances(allianceStore, *a); err != nil {
+		return fmt.Errorf("failed to disband alliance '%s': %v", a.Identifier, err)
+	}
+
+	_, err = discordutil.EditReply(s, i, &discordgo.InteractionResponseData{
+		Content: fmt.Sprintf("Successfully disbanded alliance `%s` aka `%s`.", a.Label, a.Identifier),
+	})
+
+	return err
+}
