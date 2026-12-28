@@ -2,7 +2,6 @@ package events
 
 import (
 	"fmt"
-	"maps"
 	"strings"
 	"sync"
 	"time"
@@ -284,23 +283,13 @@ func allianceMaintenanceTask(s *discordgo.Session, mdb *database.Database) {
 
 	allianceStore, err := database.GetStore(mdb, database.ALLIANCES_STORE)
 	if err == nil {
-		alliances := allianceStore.Entries()
-
-		// Throw out updated alliances
-		maps.DeleteFunc(alliances, func(_ string, alliance database.Alliance) bool {
-			isUpToDate := false
-			if alliance.UpdatedTimestamp == nil {
-				return isUpToDate
-			}
-			time30d := time.Now().Add(-30 * 24 * time.Hour)
-			inactiveThreshold := uint64(time30d.UnixMilli())
-			isUpToDate = *alliance.UpdatedTimestamp > inactiveThreshold
-			return isUpToDate
+		inactiveThreshold := uint64(time.Now().Add(-30 * 24 * time.Hour).UnixMilli())
+		inactiveAlliances := allianceStore.FindAll(func(alliance database.Alliance) bool {
+			return alliance.UpdatedTimestamp == nil || *alliance.UpdatedTimestamp <= inactiveThreshold
 		})
 
-		alliancesIter := maps.Values(alliances)
-		for alliance := range alliancesIter {
-			NotifyOutdatedAlliance(&alliance, mdb, s)
+		for _, alliance := range inactiveAlliances {
+			NotifyInactiveAlliance(s, mdb, &alliance)
 		}
 	}
 
@@ -314,61 +303,57 @@ func allianceMaintenanceTask(s *discordgo.Session, mdb *database.Database) {
 	}
 }
 
-func NotifyOutdatedAlliance(
-	alliance *database.Alliance, mdb *database.Database,
-	s *discordgo.Session,
-) {
+// Attempts to DM the representative of an inactive alliance with a maintenance notification which occurs monthly.
+// If the DM fails, it will notify editors that the user cannot be reached.
+func NotifyInactiveAlliance(s *discordgo.Session, mdb *database.Database, alliance *database.Alliance) {
 	if alliance.RepresentativeID == nil {
 		return
 	}
 
-	// Try to DM representative
-	dmFailed := false
-	channel, err := s.UserChannelCreate(*alliance.RepresentativeID)
+	// Try to DM the alliance representative
+	dmChannel, err := s.UserChannelCreate(*alliance.RepresentativeID)
 	if err != nil {
-		dmFailed = true
-	}
-
-	// Get alliance rank
-	rankInfo, err := database.GetRankInfo(alliance, mdb)
-	if err != nil {
-		fmt.Print(err)
+		logutil.Printf(logutil.YELLOW, "\nWARN | Could not create DM channel for %s representing %s:\n\t%s", *alliance.RepresentativeID, alliance.Identifier, err)
+		// TODO: Notify editors that the user cannot be reached if the DM fails.
 		return
 	}
 
-	baseMsg := fmt.Sprintf("<@%s>", *alliance.RepresentativeID) +
-		", you need to report at least once a month on the status of the alliance you represent for the EarthMC Stats registry. " +
-		"**Compare ALL current and recorded statistics below, record by record.** If you find any inaccuracies, join https://discord.gg/AVtgkcRgFs " +
-		"and contact any Editor. Otherwise, click the button below. This will be acknowledged and you will not be disturbed for another month.\n\n" +
-		"⚠️ If you want to **RETIRE**, join https://discord.gg/AVtgkcRgFs and contact any Editor for further information."
+	allianceList := fmt.Sprintf("- *%s / %s*", alliance.Identifier, alliance.Label)
 
-	embed, components := shared.NewAllianceEmbed(s, mdb, *alliance, rankInfo, true, *alliance.RepresentativeID)
-	message := discordgo.MessageSend{
-		Content:    baseMsg,
-		Embeds:     []*discordgo.MessageEmbed{embed},
-		Components: components,
-	}
+	// TODO: FIX HERE ASAP!
+	msgContent := fmt.Sprintf(`## ⚠️ Monthly Representative Update ⚠️
+The following alliances require your attention:
+%s
 
-	if dmFailed == false {
-		_, err = s.ChannelMessageSendComplex(channel.ID, &message)
-		if err != nil {
-			dmFailed = true
-		}
-	}
+### How to complete
+1. Join the [EMC Toolkit Development](%s) discord.
+2. Head to #alliance-editing or the appropriate alliance thread in #alliance-registry.
+3. Report any changes to the alliances you represent. If there are none, click the "All correct" button below.
+- **TIP**: Compare the alliance data below to your own records to find discrepancies or entries that need updating.
 
-	if dmFailed == false {
-		return
-	}
+You will be next pinged on `+"`30th January 2027`"+`.
+If you no longer wish to represent an alliance, let an Editor know. Otherwise, the alliance will be considered for deletion.`, allianceList, discordutil.SERVER_INVITE_LINK)
 
-	message.Content = strings.ReplaceAll(message.Content, "join https://discord.gg/AVtgkcRgFs and ", "")
-	cid, err := config.GetEnviroVar("ALLIANCE_EDITING_CHANNEL_ID")
-	if err == nil {
-		// It won't check if user is in guild, fix it or leave
-		_, err = s.ChannelMessageSendComplex(cid, &message)
-	} else {
-		logutil.Printf(logutil.YELLOW, "\nWARN | ALLIANCE_EDITING_CHANNEL_ID not set. Could not fall back to pinging %s representing %s.\n",
-			*alliance.RepresentativeID, alliance.Identifier,
-		)
+	// NOTE: I don't think it's important to have the rank info for this notification, at least right now.
+	// rankInfo, err := database.GetRankInfo(alliance, mdb)
+	// if err != nil {
+	// 	fmt.Print(err)
+	// 	return
+	// }
+
+	customID := fmt.Sprintf("alliance_maintenance_all_correct:%s:%s", *alliance.RepresentativeID, alliance.Identifier)
+
+	embed, _ := shared.NewAllianceEmbed(s, mdb, *alliance, nil)
+	b := discordutil.NewMessageBuilder().
+		SetContent(msgContent).
+		AddEmbed(embed).
+		AddButton("All correct", discordgo.PrimaryButton, "", &discordgo.ComponentEmoji{Name: "✅"}, &customID)
+
+	_, err = s.ChannelMessageSendComplex(dmChannel.ID, b.MessageData())
+	if err != nil {
+		// NOTE: Bot won't notify representatives in ALLIANCE_EDITING_CHANNEL_ID for now.
+		logutil.Printf(logutil.YELLOW, "\nWARN | Could not send DM to %s representing %s:\n\t%s", *alliance.RepresentativeID, alliance.Identifier, err)
+		// TODO: Notify editors that the user cannot be reached if the DM fails.
 	}
 }
 
