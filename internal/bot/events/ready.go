@@ -322,6 +322,13 @@ func NotifyInactiveAlliance(s *discordgo.Session, mdb *database.Database, allian
 
 	allianceList := fmt.Sprintf("- *%s / %s*", alliance.Identifier, alliance.Label)
 
+	// TODO: In future, include more .env values, including DISCORD_SERVER_NAME, etc.
+	allianceLink, err := config.GetEnviroVar("ALLIANCE_EDITING_CHANNEL_ID")
+	if err == nil {
+		allianceLink = fmt.Sprintf("<#%s>", allianceLink)
+	} else {
+		allianceLink = "#alliance-editing"
+	}
 
 	nextReminderUnix := time.Now().Add(30 * 24 * time.Hour).Unix()
 
@@ -331,7 +338,7 @@ The following alliances require your attention:
 
 ### How to complete
 1. Join the [EMC Toolkit Development](%s) discord.
-2. Head to #alliance-editing or the appropriate alliance thread in #alliance-registry.
+2. Head to %s or the appropriate alliance thread in #alliance-registry.
 3. Report any changes to the alliances you represent. If there are none, click the "All correct" button below.
 - **TIP**: Compare the alliance data below to your own records to find discrepancies or entries that need updating.
 
