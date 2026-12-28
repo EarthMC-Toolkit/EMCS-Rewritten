@@ -46,8 +46,22 @@ func OnButtonInteractionCreate(s *discordgo.Session, i *discordgo.InteractionCre
 			clickerID = i.Member.User.ID
 		}
 
+		// Get alliance
+		mdb, err := database.Get(shared.ACTIVE_MAP)
+		if err != nil {
+			return
+		}
+		allianceStore, err := database.GetStore(mdb, database.ALLIANCES_STORE)
+		if err != nil {
+			return
+		}
+		allianceByUUID := allianceStore.EntriesFunc(func(a database.Alliance) string {
+			return fmt.Sprintf("%d", a.UUID)
+		})
+		alliance := allianceByUUID[auuid]
+
 		// Reply accordingly
-		if clickerID != uid {
+		if clickerID != uid || *alliance.RepresentativeID != clickerID {
 			discordutil.SendReply(s, i.Interaction, &discordgo.InteractionResponseData{
 				Content: "You can't do it, duh.",
 				Flags:   discordgo.MessageFlagsEphemeral,
@@ -61,19 +75,6 @@ func OnButtonInteractionCreate(s *discordgo.Session, i *discordgo.InteractionCre
 			Flags:   discordgo.MessageFlagsEphemeral,
 		})
 
-		// Set alliance to updated
-		mdb, err := database.Get(shared.ACTIVE_MAP)
-		if err != nil {
-			return
-		}
-		allianceStore, err := database.GetStore(mdb, database.ALLIANCES_STORE)
-		if err != nil {
-			return
-		}
-		allianceByUUID := allianceStore.EntriesFunc(func(a database.Alliance) string {
-			return fmt.Sprintf("%d", a.UUID)
-		})
-		alliance := allianceByUUID[auuid]
 		alliance.SetUpdated()
 		ident := alliance.Identifier
 		allianceStore.Set(strings.ToLower(ident), alliance)
