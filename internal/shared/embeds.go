@@ -202,7 +202,7 @@ func NewAllianceEmbed(
 	}
 
 	if len(maintenanced) > 0 && maintenanced[0].(bool) == true {
-		customID := fmt.Sprintf("alliance_maintenance_all_correct:%s:%s", maintenanced[1].(string), a.Identifier)
+		customID := fmt.Sprintf("alliance_maintenance_all_correct:%s:%d", maintenanced[1].(string), a.UUID)
 		b.AddButton(
 			"All correct",
 			discordgo.PrimaryButton,

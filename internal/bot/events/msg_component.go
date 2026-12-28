@@ -38,7 +38,7 @@ func OnButtonInteractionCreate(s *discordgo.Session, i *discordgo.InteractionCre
 
 		// Get user and alliance ids
 		ids := strings.SplitN(rest, ":", 2)
-		uid, aid := ids[0], ids[1]
+		uid, auuid := ids[0], ids[1]
 		var clickerID string
 		if i.User != nil {
 			clickerID = i.User.ID
@@ -70,19 +70,20 @@ func OnButtonInteractionCreate(s *discordgo.Session, i *discordgo.InteractionCre
 		if err != nil {
 			return
 		}
-		allianceByID := allianceStore.EntriesFunc(func(a database.Alliance) string {
-			return a.Identifier
+		allianceByUUID := allianceStore.EntriesFunc(func(a database.Alliance) string {
+			return fmt.Sprintf("%d", a.UUID)
 		})
-		alliance := allianceByID[aid]
+		alliance := allianceByUUID[auuid]
 		alliance.SetUpdated()
-		allianceStore.Set(strings.ToLower(aid), alliance)
+		ident := alliance.Identifier
+		allianceStore.Set(strings.ToLower(ident), alliance)
 
 		// Notify editors
 		cid, err := config.GetEnviroVar("EDITOR_CHAT_CHANNEL_ID")
 		if err == nil {
-			_, err = s.ChannelMessageSend(cid, fmt.Sprintf("<@%s> confirmed that their alliance (%s) is updated.", uid, aid))
+			_, err = s.ChannelMessageSend(cid, fmt.Sprintf("<@%s> confirmed that their alliance (%s) is updated.", uid, ident))
 		} else {
-			logutil.Printf(logutil.YELLOW, "\nWARN | EDITOR_CHAT_CHANNEL_ID not set. User %s confirmed that their alliance (%s) is updated.\n", uid, aid)
+			logutil.Printf(logutil.YELLOW, "\nWARN | EDITOR_CHAT_CHANNEL_ID not set. User %s confirmed that their alliance (%s) is updated.\n", uid, ident)
 		}
 		return
 	}
