@@ -186,6 +186,19 @@ func Label(label string, description string, component discordgo.MessageComponen
 	}
 }
 
+func Button(
+	label string, style discordgo.ButtonStyle, emoji *discordgo.ComponentEmoji,
+	url string, customID string,
+) discordgo.Button {
+	return discordgo.Button{
+		Label:    label,
+		Style:    style,
+		Emoji:    emoji,
+		URL:      url,
+		CustomID: customID,
+	}
+}
+
 func ptr[T any](v T) *T {
 	return &v
 }

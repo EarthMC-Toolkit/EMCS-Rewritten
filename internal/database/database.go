@@ -42,7 +42,7 @@ var (
 	ENTITIES_STORE      = NewStoreDefinition[oapi.EntityList]("entities")  // Keys: residentlist, townlesslist
 	SERVER_STORE        = NewStoreDefinition[oapi.ServerInfo]("server")    // Key is "info"
 	PLAYERS_STORE       = NewStoreDefinition[BasicPlayer]("players")       // Key is player UUID
-	ALLIANCES_STORE     = NewStoreDefinition[Alliance]("alliances")        // Key is alliance UUID
+	ALLIANCES_STORE     = NewStoreDefinition[Alliance]("alliances")        // Key is alliance Identifier (not UUID)
 	NEWS_STORE          = NewStoreDefinition[NewsEntry]("news")            // Key is a Discord message ID
 	USAGE_USERS_STORE   = NewStoreDefinition[UserUsage]("usage-users")     // TODO: This should not be attached to a store but live in /db.
 	//SSE_STORE         = NewStoreDefinition[UserUsage]("sse")

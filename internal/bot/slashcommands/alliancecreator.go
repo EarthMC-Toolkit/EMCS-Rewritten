@@ -109,11 +109,9 @@ func handleAllianceCreatorModal(s *discordgo.Session, i *discordgo.Interaction) 
 		UpdatedTimestamp: &createdTs,
 	}
 
-	allianceStore.Set(strings.ToLower(ident), alliance)
-
 	// We instantly write the data to the db to make sure the changes stick without waiting for graceful shutdown,
 	// since the bot could panic and not recover at any moment and all changes would be lost.
-	err = allianceStore.WriteSnapshot()
+	err = allianceStore.SetAndSave(strings.ToLower(ident), alliance)
 	if err != nil {
 		return fmt.Errorf("error saving edited alliance '%s'. failed to write snapshot\n%v", alliance.Identifier, err)
 	}

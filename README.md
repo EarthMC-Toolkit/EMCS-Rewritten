@@ -37,6 +37,10 @@ export NEWS_CHANNEL_ID=channelIdHere	# Where news will be fetched from to serve 
 export VP_CHANNEL_ID=channelIdHere		# Where notifs for the VoteParty status will be sent to. Blank = Disable
 export TFLOW_CHANNEL_ID=channelIdHere	# Where notifs for town related events will be sent to. Blank = Disable
 export PFLOW_CHANNEL_ID=channelIdHere 	# Where notifs for player related events will be sent to. Blank = Disable
+
+export RUN_ALLIANCE_MAINTENANCE_TASK=	# Run the alliance monthly maintenance task. Blank or false = Disable
+export ALLIANCE_EDITING_CHANNEL_ID=channelIdHere 	# Where notifs for alliance monthly maintenance report will be sent to. Blank = Disable
+export EDITOR_CHAT_CHANNEL_ID=channelIdHere 	# Where notifs for confirming alliance monthly maintenance report will be sent to. Blank = Disable
 ```
 
 ### Running the bot

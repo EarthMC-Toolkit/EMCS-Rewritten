@@ -111,15 +111,37 @@ func (t AllianceType) MarshalJSON() ([]byte, error) {
 // TODO: Change 'Parent' to a UUID or Name/UUID pair since using an identifier could
 // break the link if the alliance changes its identifier after this was already set.
 type Alliance struct {
-	UUID             uint64            `json:"uuid"`             // First 48bits = ms timestamp. Extra 16bits = randomness.
-	Identifier       string            `json:"identifier"`       // Case-insensitive colloquial short name for lookup.
-	Label            string            `json:"label"`            // Full name for display purposes.
-	RepresentativeID *string           `json:"representativeID"` // Discord ID of the user representing this alliance.
-	Parent           *string           `json:"parent"`           // The Identifier (not UUID) of the parent alliance this alliance is a child of.
-	OwnNations       sets.Set[string]  `json:"ownNations"`       // UUIDs of nations in THIS alliance only.
-	UpdatedTimestamp *uint64           `json:"updatedTimestamp"` // Unix timestamp (ms) at which the last update was made to this alliance.
-	Optional         AllianceOptionals `json:"optional"`         // Extra properties that are not required for basic alliance functionality.
-	Type             AllianceType      `json:"type"`             // Type of alliance. See AllianceType consts.
+	UUID                         uint64            `json:"uuid"`              // First 48bits = ms timestamp. Extra 16bits = randomness.
+	Identifier                   string            `json:"identifier"`        // Case-insensitive colloquial short name for lookup.
+	Label                        string            `json:"label"`             // Full name for display purposes.
+	RepresentativeID             *string           `json:"representativeID"`  // Discord ID of the user representing this alliance.
+	Parent                       *string           `json:"parent"`            // The Identifier (not UUID) of the parent alliance this alliance is a child of.
+	OwnNations                   sets.Set[string]  `json:"ownNations"`        // UUIDs of nations in THIS alliance only.
+	UpdatedTimestamp             *uint64           `json:"updatedTimestamp"`  // Unix timestamp (ms) at which the last update was made to this alliance.
+	MaintenanceReminderTimestamp *uint64           `json:"reminderTimestamp"` // Unix timestamp (ms) at which the last maintenance reminder was sent.
+	Optional                     AllianceOptionals `json:"optional"`          // Extra properties that are not required for basic alliance functionality.
+	Type                         AllianceType      `json:"type"`              // Type of alliance. See AllianceType consts.
+}
+
+// Deletes the input alliances from the store and writes the changes to the database immediately
+// to make sure the changes stick without waiting for graceful shutdown (since the bot
+// could panic and not recover at any moment and the disband changes would be lost).
+func DisbandAlliances(allianceStore *store.Store[Alliance], alliances ...Alliance) error {
+	for _, a := range alliances {
+		allianceStore.Delete(strings.ToLower(a.Identifier))
+	}
+
+	return allianceStore.WriteSnapshot()
+}
+
+func (a Alliance) IsInactive(threshold time.Time) bool {
+	if a.UpdatedTimestamp == nil {
+		return false // The alliance is likely broken as this should always be set at some point (but it isn't inactive per-se).
+	}
+
+	// Consider an alliance inactive if it hasn't been updated since the threshold.
+	inactiveThreshold := uint64(threshold.UnixMilli())
+	return *a.UpdatedTimestamp < inactiveThreshold
 }
 
 // Deletes the input alliances from the store and writes the changes to the database immediately
@@ -148,9 +170,23 @@ func (a Alliance) CreatedTimestamp() uint64 {
 	return a.UUID >> 16
 }
 
-func (a *Alliance) SetUpdated() {
+func (a *Alliance) MarkUpdated() {
 	now := uint64(time.Now().UnixMilli())
 	a.UpdatedTimestamp = &now
+}
+
+func (a *Alliance) MarkReminderSent() {
+	now := uint64(time.Now().UnixMilli())
+	a.MaintenanceReminderTimestamp = &now
+}
+
+func (a Alliance) HasReminderSince(inactiveThreshold time.Time) bool {
+	if a.MaintenanceReminderTimestamp == nil {
+		return false
+	}
+
+	thresholdUnix := uint64(inactiveThreshold.UnixMilli())
+	return *a.MaintenanceReminderTimestamp >= thresholdUnix
 }
 
 // TODO: Precompute a parent → children map once when loading/updating alliances.
@@ -350,4 +386,30 @@ func (a ChildAlliances) NationIds() sets.Set[string] {
 	}
 
 	return s
+}
+
+func GetRankInfo(
+	alliance *Alliance, mdb *Database,
+) (*AllianceRankInfo, error) {
+	allianceStore, errA := GetStore(mdb, ALLIANCES_STORE)
+	nationStore, errN := GetStore(mdb, NATIONS_STORE)
+
+	var rankInfo *AllianceRankInfo
+	if errA == nil && errN == nil {
+		alliancesRankInfo, _ := GetRankedAlliances(
+			allianceStore,
+			nationStore,
+			DEFAULT_ALLIANCE_WEIGHTS,
+		)
+
+		if info, ok := alliancesRankInfo[alliance.UUID]; ok {
+			rankInfo = &info
+		}
+	} else {
+		return nil, fmt.Errorf(
+			"Could not get alliance rank of %s because alliance or nation store was not available", alliance.Identifier,
+		)
+	}
+
+	return rankInfo, nil
 }

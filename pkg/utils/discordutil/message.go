@@ -56,8 +56,9 @@ func NewMessageBuilder() *MessageBuilder {
 	return &MessageBuilder{}
 }
 
-func (b *MessageBuilder) SetContent(content string) {
+func (b *MessageBuilder) SetContent(content string) *MessageBuilder {
 	b.Content = content
+	return b
 }
 
 func (b *MessageBuilder) SetEmbeds(embeds ...*discordgo.MessageEmbed) *MessageBuilder {
@@ -76,13 +77,10 @@ func (b *MessageBuilder) AddButton(
 	url string, emoji *discordgo.ComponentEmoji,
 	customID *string,
 ) *MessageBuilder {
-	btn := discordgo.Button{
-		Label: label,
-		Style: style,
-		Emoji: emoji,
-	}
+	btn := Button(label, style, emoji, "", "")
 
 	// enforce Discord rule: link vs interaction button
+	// Ensure that link buttons have a URL and non-link buttons have a customID.
 	if style == discordgo.LinkButton {
 		if url == "" {
 			panic("link button requires URL")

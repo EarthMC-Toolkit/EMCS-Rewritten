@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"emcsrw/internal/database"
 	"emcsrw/internal/shared"
+	"emcsrw/pkg/config"
 	"emcsrw/pkg/utils/collections"
 	"emcsrw/pkg/utils/discordutil"
 	"emcsrw/pkg/utils/logutil"
@@ -199,6 +200,91 @@ func (cmd AllianceCommand) HandleModal(s *discordgo.Session, i *discordgo.Intera
 	return nil
 }
 
+func (cmd AllianceCommand) HandleButton(s *discordgo.Session, i *discordgo.Interaction, customID string) error {
+	if strings.HasPrefix(customID, "alliance_maintenance_all_correct:") {
+		return handleAllCorrectButton(s, i, customID)
+	}
+
+	return nil
+}
+
+// Handle when user clicks "All correct" button via the monthly alliance maintenance report that is sent to them.
+func handleAllCorrectButton(s *discordgo.Session, i *discordgo.Interaction, customID string) error {
+	allianceIdent, found := strings.CutPrefix(customID, "alliance_maintenance_all_correct:")
+	if !found {
+		return fmt.Errorf("invalid customID format") // Shouldn't rly happen because we checked HasPrefix() before calling this function.
+	}
+
+	allianceStore, err := database.GetStoreForMap(shared.ACTIVE_MAP, database.ALLIANCES_STORE)
+	if err != nil {
+		// discordutil.SendReply(s, i, &discordgo.InteractionResponseData{
+		// 	Content: fmt.Sprintf("Failed to get alliance store: %v", err),
+		// 	Flags:   discordgo.MessageFlagsEphemeral,
+		// })
+		return err
+	}
+
+	// TODO: Change button's ID to carry alliance's UUID and swap it with the identifier (see #4b6a1d5)
+	a, err := allianceStore.Get(strings.ToLower(allianceIdent))
+	if err != nil {
+		content := fmt.Sprintf("This alliance no longer exists under the identifier: `%s`. ", allianceIdent)
+		content += fmt.Sprintf("Please join the [EMC Toolkit](%s) discord and report your changes manually.", discordutil.SERVER_INVITE_LINK)
+		discordutil.SendReply(s, i, &discordgo.InteractionResponseData{
+			Content: content,
+			Flags:   discordgo.MessageFlagsEphemeral,
+		})
+		return nil
+	}
+
+	clickerID := discordutil.InteractionAuthor(i).ID
+	if a.RepresentativeID == nil || *a.RepresentativeID != clickerID {
+		discordutil.SendReply(s, i, &discordgo.InteractionResponseData{
+			Content: "Only the alliance's current representative can confirm its status.",
+			Flags:   discordgo.MessageFlagsEphemeral,
+		})
+		return nil
+	}
+
+	inactiveThreshold := time.Now().Add(-30 * 24 * time.Hour)
+	if !a.IsInactive(inactiveThreshold) {
+		discordutil.SendReply(s, i, &discordgo.InteractionResponseData{
+			Content: "This alliance has been updated less than 30 days ago.",
+			Flags:   discordgo.MessageFlagsEphemeral,
+		})
+		return nil
+	}
+
+	a.MarkUpdated() // Set the alliance's updated timestamp to now.
+
+	// Save the updated alliance back to the store and immediately persist it to disk.
+	if err := allianceStore.SetAndSave(strings.ToLower(a.Identifier), *a); err != nil {
+		logutil.Printf(logutil.RED, "ERROR | failed to update alliance with all correct button: %v\t\n", err)
+
+		// TODO: Probably want to notify the editors too.
+		discordutil.SendReply(s, i, &discordgo.InteractionResponseData{
+			Content: "Failed to update alliance due to a write error. Please try again later.",
+			Flags:   discordgo.MessageFlagsEphemeral,
+		})
+		return err
+	}
+
+	// TODO: Disable the button. Currently reps can spam it, but if so; The Ban Hammer will speak!
+	discordutil.SendReply(s, i, &discordgo.InteractionResponseData{
+		Content: "You reported on your alliance status.",
+		Flags:   discordgo.MessageFlagsEphemeral,
+	})
+
+	// Notify editors
+	cid, err := config.GetEnviroVar("EDITOR_CHAT_CHANNEL_ID")
+	if err != nil {
+		logutil.Printf(logutil.YELLOW, "\nWARN | EDITOR_CHAT_CHANNEL_ID not set. User %s confirmed that their alliance (%s) is updated.\n", clickerID, allianceIdent)
+		return err
+	}
+
+	_, err = s.ChannelMessageSend(cid, fmt.Sprintf("<@%s> confirmed that their alliance (%s) is updated.", clickerID, allianceIdent))
+	return err
+}
+
 func allianceIdentifierAutocomplete(
 	s *discordgo.Session, i *discordgo.Interaction,
 	cdata discordgo.ApplicationCommandInteractionData,
@@ -274,21 +360,10 @@ func queryAlliance(s *discordgo.Session, i *discordgo.Interaction, cdata discord
 		return err
 	}
 
-	nationStore, err := database.GetStore(mdb, database.NATIONS_STORE)
-
-	var rankInfo *database.AllianceRankInfo
-	if err == nil {
-		alliancesRankInfo, _ := database.GetRankedAlliances(
-			allianceStore,
-			nationStore,
-			database.DEFAULT_ALLIANCE_WEIGHTS,
-		)
-
-		if info, ok := alliancesRankInfo[alliance.UUID]; ok {
-			rankInfo = &info
-		}
-	} else {
-		fmt.Print(err)
+	rankInfo, err := database.GetRankInfo(alliance, mdb)
+	if err != nil {
+		_, err := discordutil.FollowupContent(s, i, fmt.Sprintf("Could not get rank of alliance by identifier: `%s`.", ident), true)
+		return err
 	}
 
 	embed, components := shared.NewAllianceEmbed(s, mdb, *alliance, rankInfo)

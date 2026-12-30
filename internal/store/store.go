@@ -233,11 +233,32 @@ func (s *Store[T]) HasKey(key string) bool {
 }
 
 // Creates or overwrites the value in the store at the given key in a thread-safe manner.
+// This is an in-memory operation that does not persist the change to disk unless followed up with a call to WriteSnapshot().
 func (s *Store[T]) Set(key string, value T) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	s.data[key] = value
+}
+
+// Sets the value in the store at the given key and immediately persists the change to disk.
+// A shallow copy is used to avoid modifying the original data in case saving fails.
+// Returns an error if the write operation fails.
+func (s *Store[T]) SetAndSave(key string, value T) error {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	cpy := s.data.shallowCopy()
+	cpy[key] = value
+	if err := s.writeData(cpy); err != nil {
+		return err
+	}
+	s.data = cpy
+
+	return nil
 }
 
 func (s *Store[T]) SetKeyFunc(key string, f func() (T, error)) (T, error) {
@@ -332,7 +353,9 @@ func (s *Store[T]) ForEach(iteratee func(k StoreKey, v T)) {
 }
 
 // Overwrite the current store cache state with data from the associated JSON file/database located at path.
-// This should usually be called when the cache is empty and needs fresh data, for example when the bot starts up or when we are restoring from a backup.
+// This should usually be called when the cache is empty and needs fresh data, for example when the bot
+// starts up or when we are restoring from a backup.
+//
 // This function should never be called during normal operation as to not provide potentially stale data.
 func (s *Store[T]) LoadFromFile() error {
 	contents, err := os.ReadFile(s.CleanPath())
@@ -363,16 +386,22 @@ func (s *Store[T]) WriteSnapshot() error {
 	cpy := s.data.shallowCopy()
 	s.mu.RUnlock()
 
-	data, err := json.Marshal(cpy)
+	return s.writeData(cpy)
+}
+
+func (s *Store[T]) writeData(data StoreData[T]) error {
+	bytes, err := json.Marshal(data)
 	if err != nil {
 		return err
 	}
 
+	// Write the JSON data to a temporary file first to avoid corrupting the original file in case of an error.
 	tmp := s.filePath + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o644); err != nil {
+	if err := os.WriteFile(tmp, bytes, 0o644); err != nil {
 		return err
 	}
 
+	// Rename the temporary file to the actual file path, effectively committing the write operation.
 	if err := os.Rename(tmp, s.filePath); err != nil {
 		return fmt.Errorf("error writing store snapshot to %s: %w", s.filePath, err)
 	}

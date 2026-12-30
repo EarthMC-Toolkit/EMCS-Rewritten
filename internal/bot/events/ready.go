@@ -44,9 +44,12 @@ func OnReady(s *discordgo.Session, r *discordgo.Ready) {
 			return
 		}
 
-		scheduler.Instance.Schedule("DataUpdate", func() { dataUpdateTask(s, mdb) }, true, 1*time.Minute)
+		scheduler.Instance.Schedule("DataUpdate", func() { dataUpdateTask(s, mdb) }, true, time.Minute)
 		scheduler.Instance.Schedule("ServerInfo", func() { serverInfoTask(s, mdb) }, true, 30*time.Second)
 		scheduler.Instance.Schedule("FallingTowns", func() { fallingTownsTask(mdb) }, true, 90*time.Second)
+		if run, _ := config.ParseEnviroVar[bool]("RUN_ALLIANCE_MAINTENANCE_TASK"); run == true {
+			scheduler.Instance.Schedule("AllianceMaintenance", func() { allianceMaintenanceTask(s, mdb) }, true, time.Hour)
+		}
 
 		if cid, err := config.GetEnviroVar("NEWS_CHANNEL_ID"); err == nil {
 			scheduler.Instance.Schedule("NewsEntries", func() { newsTask(s, cid, mdb) }, true, 2*time.Minute)
@@ -272,6 +275,109 @@ func serverInfoTask(s *discordgo.Session, mdb *database.Database) {
 			logutil.Printf(logutil.RED, "\nERR | server store failed to write snapshot:\n\t%s", err)
 		}
 	}
+}
+
+func allianceMaintenanceTask(s *discordgo.Session, mdb *database.Database) {
+	logutil.Space()
+	logutil.Logln(logutil.BLUEBG, "[OnReady]: Running AllianceMaintenance task...")
+
+	start := time.Now()
+
+	allianceStore, err := database.GetStore(mdb, database.ALLIANCES_STORE)
+	if err == nil {
+		// Notify reps of inactive alliances (>30d without update) that haven't already received a reminder.
+		inactiveThreshold := time.Now().Add(-30 * 24 * time.Hour)
+		inactiveAlliances := allianceStore.FindAll(func(a database.Alliance) bool {
+			return a.IsInactive(inactiveThreshold) && !a.HasReminderSince(inactiveThreshold)
+		})
+		for _, a := range inactiveAlliances {
+			NotifyInactiveAlliance(s, mdb, &a)
+		}
+	}
+
+	logutil.Space() // use \n without log.Printf messing up date/time
+	if err != nil {
+		logutil.Logln(logutil.REDBG, "[OnReady]: Failed AllianceMaintenance task:")
+		logutil.Printf(logutil.RED, "%s\n", err)
+	} else {
+		elapsed := utils.FormatElapsed(time.Since(start))
+		logutil.Logf(logutil.GREEN, "[OnReady]: Finished AllianceMaintenance task. Took: %s\n", elapsed)
+	}
+}
+
+// Attempts to DM the representative of an inactive alliance with a maintenance notification which occurs monthly.
+// If the DM fails, it will notify editors that the user cannot be reached.
+func NotifyInactiveAlliance(s *discordgo.Session, mdb *database.Database, a *database.Alliance) {
+	if a.RepresentativeID == nil {
+		return
+	}
+
+	// Try to open a DM with the user representing the alliance.
+	dmChannel, err := s.UserChannelCreate(*a.RepresentativeID)
+	if err != nil {
+		logutil.Printf(logutil.YELLOW, "\nWARN | Could not create DM channel for %s representing %s:\n\t%s", *a.RepresentativeID, a.Identifier, err)
+		// TODO: Notify editors that the user cannot be reached if the DM fails.
+		return
+	}
+
+	allianceList := fmt.Sprintf("- *%s / %s*", a.Identifier, a.Label)
+
+	// TODO: In future, include more .env values, including DISCORD_SERVER_NAME, etc.
+	// Related: https://github.com/EarthMC-Toolkit/EMCS-Rewritten/issues/7
+	allianceLink, err := config.GetEnviroVar("ALLIANCE_EDITING_CHANNEL_ID")
+	if err == nil {
+		allianceLink = fmt.Sprintf("<#%s>", allianceLink)
+	} else {
+		allianceLink = "#alliance-editing"
+	}
+
+	nextReminderUnix := time.Now().Add(30 * 24 * time.Hour).Unix()
+	msgContent := fmt.Sprintf(`## ⚠️ Monthly Representative Update ⚠️
+The following alliances require your attention:
+%s
+
+### How to complete
+1. Join the [EMC Toolkit Development](%s) discord.
+2. Head to %s or the appropriate alliance thread in #alliance-registry.
+3. Report any changes to the alliances you represent. If there are none, click the "All correct" button below.
+- **TIP**: Compare the alliance data below to your own records to find discrepancies or entries that need updating.
+
+You will be next pinged <t:%d:R>.
+If you no longer wish to represent an alliance, let an Editor know. Otherwise, the alliance will be considered for deletion.`,
+		allianceList, discordutil.SERVER_INVITE_LINK, allianceLink, nextReminderUnix)
+
+	customID := fmt.Sprintf("alliance_maintenance_all_correct:%s", a.Identifier)
+
+	embed, _ := shared.NewAllianceEmbed(s, mdb, *a, nil)
+	b := discordutil.NewMessageBuilder().
+		SetContent(msgContent).
+		AddEmbed(embed).
+		AddButton("All correct", discordgo.PrimaryButton, "", &discordgo.ComponentEmoji{Name: "✅"}, &customID)
+
+	_, err = s.ChannelMessageSendComplex(dmChannel.ID, b.MessageData())
+	if err != nil {
+		// NOTE: Bot won't notify representatives in ALLIANCE_EDITING_CHANNEL_ID for now.
+		logutil.Printf(logutil.YELLOW, "\nWARN | Could not send DM to %s representing %s:\n\t%s", *a.RepresentativeID, a.Identifier, err)
+		// TODO: Notify editors that the user cannot be reached if the DM fails.
+
+		return
+	}
+
+	//#region Alliance Reminder Update
+	allianceStore, err := database.GetStore(mdb, database.ALLIANCES_STORE)
+	if err != nil {
+		logutil.Printf(logutil.RED, "ERROR | could not get alliance store: %v", err)
+		return
+	}
+
+	// TODO: Save atomically; this DM uses an alliance snapshot from FindAll.
+	// If the alliance is edited before SetAndSave, this snapshot can overwrite the newer edit.
+	a.MarkReminderSent()
+	err = allianceStore.SetAndSave(strings.ToLower(a.Identifier), *a)
+	if err != nil {
+		logutil.Printf(logutil.RED, "ERROR | could not save reminder for %s: %v", a.Identifier, err)
+	}
+	//#endregion
 }
 
 func newsTask(s *discordgo.Session, channelID string, mdb *database.Database) {
