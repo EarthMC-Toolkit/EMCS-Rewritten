@@ -275,13 +275,14 @@ func handleAllCorrectButton(s *discordgo.Session, i *discordgo.Interaction, cust
 		Embeds:     i.Message.Embeds,
 		Components: []discordgo.MessageComponent{discordutil.ButtonActionRow(confirmedButton)},
 	}); err != nil {
+		logutil.Printf(logutil.RED, "ERROR | failed to update interaction component: %v\t\n", err)
 		return err
 	}
 
 	// Notify editors
-	cid, err := config.GetEnviroVar("EDITOR_CHAT_CHANNEL_ID")
+	cid, err := config.GetEnviroVar("ALLIANCE_NOTIFS_CHANNEL_ID")
 	if err != nil {
-		logutil.Printf(logutil.YELLOW, "\nWARN | EDITOR_CHAT_CHANNEL_ID not set. User %s confirmed that their alliance (%s) is updated.\n", clickerID, allianceIdent)
+		logutil.Printf(logutil.YELLOW, "\nWARN | ALLIANCE_NOTIFS_CHANNEL_ID not set. User %s confirmed that their alliance (%s) is updated.\n", clickerID, allianceIdent)
 		return err
 	}
 
