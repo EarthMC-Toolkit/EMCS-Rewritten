@@ -91,6 +91,46 @@ func TestStorePersistence(t *testing.T) {
 	}
 }
 
+func TestSetAndSave(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "store.json")
+	s, err := store.New[TestData](path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := s.SetAndSave("key", TestData{Name: "saved"}); err != nil {
+		t.Fatal(err)
+	}
+
+	reloaded, err := store.New[TestData](path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	value, err := reloaded.Get("key")
+	if err != nil || value.Name != "saved" {
+		t.Fatalf("expected saved value after reload, got %v, error: %v", value, err)
+	}
+
+	if err := os.Mkdir(path+".tmp", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetAndSave("key", TestData{Name: "unsaved"}); err == nil {
+		t.Fatal("expected save to fail")
+	}
+	value, err = s.Get("key")
+	if err != nil || value.Name != "saved" {
+		t.Fatalf("expected original in-memory value after failure, got %v, error: %v", value, err)
+	}
+	reloaded, err = store.New[TestData](path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	value, err = reloaded.Get("key")
+	if err != nil || value.Name != "saved" {
+		t.Fatalf("expected original persisted value after failure, got %v, error: %v", value, err)
+	}
+}
+
 func TestSetGet(t *testing.T) {
 	mdb, _ := setupTest(t, testDB)
 	s := database.AssignStore(mdb, testStore)

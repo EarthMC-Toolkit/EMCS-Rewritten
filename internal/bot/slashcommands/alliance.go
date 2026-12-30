@@ -240,8 +240,8 @@ func handleAllCorrectButton(s *discordgo.Session, i *discordgo.Interaction, cust
 		return
 	}
 
-	inactiveThreshold := uint64(time.Now().Add(-30 * 24 * time.Hour).UnixMilli())
-	if *a.UpdatedTimestamp > inactiveThreshold {
+	inactiveThreshold := time.Now().Add(-30 * 24 * time.Hour)
+	if !a.IsInactive(inactiveThreshold) {
 		discordutil.SendReply(s, i, &discordgo.InteractionResponseData{
 			Content: "This alliance has been updated less than 30 days ago.",
 			Flags:   discordgo.MessageFlagsEphemeral,
@@ -249,12 +249,17 @@ func handleAllCorrectButton(s *discordgo.Session, i *discordgo.Interaction, cust
 		return
 	}
 
-	a.SetUpdated()                                       // Set the alliance's updated timestamp to now.
-	allianceStore.Set(strings.ToLower(a.Identifier), *a) // Save the updated alliance back to the store.
+	a.SetUpdated() // Set the alliance's updated timestamp to now.
 
-	if err := allianceStore.WriteSnapshot(); err != nil {
+	// Save the updated alliance back to the store and immediately persist it to disk.
+	if err := allianceStore.SetAndSave(strings.ToLower(a.Identifier), *a); err != nil {
 		logutil.Printf(logutil.RED, "ERROR | failed to update alliance with all correct button: %v\t\n", err)
-		// TODO: Probably want to notify the user (or just editors?) directly in Discord.
+
+		// TODO: Probably want to notify the editors too.
+		discordutil.SendReply(s, i, &discordgo.InteractionResponseData{
+			Content: "Failed to update alliance due to a write error. Please try again later.",
+			Flags:   discordgo.MessageFlagsEphemeral,
+		})
 	} else {
 		// TODO: Disable the button. Currently reps can spam it, but if so; The Ban Hammer will speak!
 		discordutil.SendReply(s, i, &discordgo.InteractionResponseData{

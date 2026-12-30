@@ -1,3 +1,6 @@
+// TODO:
+// These query tests currently cannot be run because they rely querying the live API which requires authorization.
+// We should mock the API responses anyway since querying a live API every test run degrades performance for users.
 package tests
 
 import (

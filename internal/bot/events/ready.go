@@ -47,7 +47,7 @@ func OnReady(s *discordgo.Session, r *discordgo.Ready) {
 		scheduler.Instance.Schedule("DataUpdate", func() { dataUpdateTask(s, mdb) }, true, 1*time.Minute)
 		scheduler.Instance.Schedule("ServerInfo", func() { serverInfoTask(s, mdb) }, true, 30*time.Second)
 		scheduler.Instance.Schedule("FallingTowns", func() { fallingTownsTask(mdb) }, true, 90*time.Second)
-		if bool, _ := config.ParseEnviroVar[bool]("RUN_ALLIANCE_MAINTENANCE_TASK"); bool == true {
+		if run, _ := config.ParseEnviroVar[bool]("RUN_ALLIANCE_MAINTENANCE_TASK"); run == true {
 			scheduler.Instance.Schedule("AllianceMaintenance", func() { allianceMaintenanceTask(s, mdb) }, true, 24*time.Hour)
 		}
 

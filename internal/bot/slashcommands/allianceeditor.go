@@ -501,8 +501,7 @@ func handleAllianceEditorModalLeadersUpdate(
 	alliance.SetUpdated()
 
 	// Persist changes
-	allianceStore.Set(strings.ToLower(alliance.Identifier), *alliance)
-	err = allianceStore.WriteSnapshot()
+	err = allianceStore.SetAndSave(strings.ToLower(alliance.Identifier), *alliance)
 	if err != nil {
 		return fmt.Errorf("error saving edited alliance '%s'. failed to write snapshot\n%v", alliance.Identifier, err)
 	}
@@ -817,11 +816,10 @@ func handleAllianceEditorModalOptional(
 
 	// Update alliance in store
 	alliance.SetUpdated()
-	allianceStore.Set(strings.ToLower(alliance.Identifier), *alliance)
 
 	// We instantly write the data to the db to make sure the changes stick without waiting for graceful shutdown,
 	// since the bot could panic and not recover at any moment and all changes would be lost.
-	err = allianceStore.WriteSnapshot()
+	err = allianceStore.SetAndSave(strings.ToLower(alliance.Identifier), *alliance)
 	if err != nil {
 		return fmt.Errorf("error saving edited alliance '%s'. failed to write snapshot\n%v", alliance.Identifier, err)
 	}
