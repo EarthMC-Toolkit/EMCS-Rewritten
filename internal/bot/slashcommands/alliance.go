@@ -249,7 +249,7 @@ func handleAllCorrectButton(s *discordgo.Session, i *discordgo.Interaction, cust
 		return
 	}
 
-	a.SetUpdated() // Set the alliance's updated timestamp to now.
+	a.MarkUpdated() // Set the alliance's updated timestamp to now.
 
 	// Save the updated alliance back to the store and immediately persist it to disk.
 	if err := allianceStore.SetAndSave(strings.ToLower(a.Identifier), *a); err != nil {

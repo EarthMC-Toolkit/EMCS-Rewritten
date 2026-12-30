@@ -498,7 +498,7 @@ func handleAllianceEditorModalLeadersUpdate(
 
 	// Update alliance with new nation list
 	alliance.Optional.Leaders = leaderUUIDs // TODO: Keep as igns, then use alliance.SetLeaders
-	alliance.SetUpdated()
+	alliance.MarkUpdated()
 
 	// Persist changes
 	err = allianceStore.SetAndSave(strings.ToLower(alliance.Identifier), *alliance)
@@ -621,7 +621,7 @@ func handleAllianceEditorModalFunctional(
 	alliance.OwnNations = nationUUIDs
 	alliance.Parent = parentIdent
 
-	alliance.SetUpdated()
+	alliance.MarkUpdated()
 
 	// Update store
 	allianceStore.Set(strings.ToLower(ident), *alliance)
@@ -815,7 +815,7 @@ func handleAllianceEditorModalOptional(
 	}
 
 	// Update alliance in store
-	alliance.SetUpdated()
+	alliance.MarkUpdated()
 
 	// We instantly write the data to the db to make sure the changes stick without waiting for graceful shutdown,
 	// since the bot could panic and not recover at any moment and all changes would be lost.
@@ -921,7 +921,7 @@ func UpdateAllianceNations(
 	}
 
 	alliance.OwnNations = nationUUIDS
-	alliance.SetUpdated()
+	alliance.MarkUpdated()
 
 	allianceStore.Set(strings.ToLower(alliance.Identifier), *alliance)
 	res.ChangesWritten = true
@@ -971,7 +971,7 @@ func MultiUpdateAllianceNations(
 		}
 
 		a.OwnNations = nationUUIDs
-		a.SetUpdated()
+		a.MarkUpdated()
 		allianceStore.Set(strings.ToLower(a.Identifier), a)
 
 		result.RemovedFrom[a.Identifier] = removed
@@ -1017,7 +1017,7 @@ func MultiUpdateAllianceNations(
 		}
 
 		a.OwnNations = nationUUIDs
-		a.SetUpdated()
+		a.MarkUpdated()
 		allianceStore.Set(strings.ToLower(a.Identifier), a)
 
 		result.AddedTo[a.Identifier] = addedNames
