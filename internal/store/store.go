@@ -241,6 +241,9 @@ func (s *Store[T]) Set(key string, value T) {
 	s.data[key] = value
 }
 
+// Sets the value in the store at the given key and immediately persists the change to disk.
+// A shallow copy is used to avoid modifying the original data in case saving fails.
+// Returns an error if the write operation fails.
 func (s *Store[T]) SetAndSave(key string, value T) error {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
@@ -392,11 +395,13 @@ func (s *Store[T]) writeData(data StoreData[T]) error {
 		return err
 	}
 
+	// Write the JSON data to a temporary file first to avoid corrupting the original file in case of an error.
 	tmp := s.filePath + ".tmp"
 	if err := os.WriteFile(tmp, bytes, 0o644); err != nil {
 		return err
 	}
 
+	// Rename the temporary file to the actual file path, effectively committing the write operation.
 	if err := os.Rename(tmp, s.filePath); err != nil {
 		return fmt.Errorf("error writing store snapshot to %s: %w", s.filePath, err)
 	}

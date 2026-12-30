@@ -202,24 +202,29 @@ func (cmd AllianceCommand) HandleModal(s *discordgo.Session, i *discordgo.Intera
 
 func (cmd AllianceCommand) HandleButton(s *discordgo.Session, i *discordgo.Interaction, customID string) error {
 	if strings.HasPrefix(customID, "alliance_maintenance_all_correct:") {
-		handleAllCorrectButton(s, i, customID)
+		return handleAllCorrectButton(s, i, customID)
 	}
 
 	return nil
 }
 
 // Handle when user clicks "All correct" button via the monthly alliance maintenance report that is sent to them.
-func handleAllCorrectButton(s *discordgo.Session, i *discordgo.Interaction, customID string) {
+func handleAllCorrectButton(s *discordgo.Session, i *discordgo.Interaction, customID string) error {
 	allianceIdent, found := strings.CutPrefix(customID, "alliance_maintenance_all_correct:")
 	if !found {
-		return // Shouldn't rly happen because we checked HasPrefix() before calling this function.
+		return fmt.Errorf("invalid customID format") // Shouldn't rly happen because we checked HasPrefix() before calling this function.
 	}
 
 	allianceStore, err := database.GetStoreForMap(shared.ACTIVE_MAP, database.ALLIANCES_STORE)
 	if err != nil {
-		return
+		// discordutil.SendReply(s, i, &discordgo.InteractionResponseData{
+		// 	Content: fmt.Sprintf("Failed to get alliance store: %v", err),
+		// 	Flags:   discordgo.MessageFlagsEphemeral,
+		// })
+		return err
 	}
-	// NOTE: We could change button's ID to carry alliance's UUID and swap it with the identifier (see #4b6a1d5)
+
+	// TODO: Change button's ID to carry alliance's UUID and swap it with the identifier (see #4b6a1d5)
 	a, err := allianceStore.Get(strings.ToLower(allianceIdent))
 	if err != nil {
 		content := fmt.Sprintf("This alliance no longer exists under the identifier: `%s`. ", allianceIdent)
@@ -228,7 +233,7 @@ func handleAllCorrectButton(s *discordgo.Session, i *discordgo.Interaction, cust
 			Content: content,
 			Flags:   discordgo.MessageFlagsEphemeral,
 		})
-		return
+		return nil
 	}
 
 	clickerID := discordutil.InteractionAuthor(i).ID
@@ -237,7 +242,7 @@ func handleAllCorrectButton(s *discordgo.Session, i *discordgo.Interaction, cust
 			Content: "Only the alliance's current representative can confirm its status.",
 			Flags:   discordgo.MessageFlagsEphemeral,
 		})
-		return
+		return nil
 	}
 
 	inactiveThreshold := time.Now().Add(-30 * 24 * time.Hour)
@@ -246,7 +251,7 @@ func handleAllCorrectButton(s *discordgo.Session, i *discordgo.Interaction, cust
 			Content: "This alliance has been updated less than 30 days ago.",
 			Flags:   discordgo.MessageFlagsEphemeral,
 		})
-		return
+		return nil
 	}
 
 	a.MarkUpdated() // Set the alliance's updated timestamp to now.
@@ -260,21 +265,24 @@ func handleAllCorrectButton(s *discordgo.Session, i *discordgo.Interaction, cust
 			Content: "Failed to update alliance due to a write error. Please try again later.",
 			Flags:   discordgo.MessageFlagsEphemeral,
 		})
-	} else {
-		// TODO: Disable the button. Currently reps can spam it, but if so; The Ban Hammer will speak!
-		discordutil.SendReply(s, i, &discordgo.InteractionResponseData{
-			Content: "You reported on your alliance status.",
-			Flags:   discordgo.MessageFlagsEphemeral,
-		})
-
-		// Notify editors
-		cid, err := config.GetEnviroVar("EDITOR_CHAT_CHANNEL_ID")
-		if err == nil {
-			_, err = s.ChannelMessageSend(cid, fmt.Sprintf("<@%s> confirmed that their alliance (%s) is updated.", clickerID, allianceIdent))
-		} else {
-			logutil.Printf(logutil.YELLOW, "\nWARN | EDITOR_CHAT_CHANNEL_ID not set. User %s confirmed that their alliance (%s) is updated.\n", clickerID, allianceIdent)
-		}
+		return err
 	}
+
+	// TODO: Disable the button. Currently reps can spam it, but if so; The Ban Hammer will speak!
+	discordutil.SendReply(s, i, &discordgo.InteractionResponseData{
+		Content: "You reported on your alliance status.",
+		Flags:   discordgo.MessageFlagsEphemeral,
+	})
+
+	// Notify editors
+	cid, err := config.GetEnviroVar("EDITOR_CHAT_CHANNEL_ID")
+	if err != nil {
+		logutil.Printf(logutil.YELLOW, "\nWARN | EDITOR_CHAT_CHANNEL_ID not set. User %s confirmed that their alliance (%s) is updated.\n", clickerID, allianceIdent)
+		return err
+	}
+
+	_, err = s.ChannelMessageSend(cid, fmt.Sprintf("<@%s> confirmed that their alliance (%s) is updated.", clickerID, allianceIdent))
+	return err
 }
 
 func allianceIdentifierAutocomplete(

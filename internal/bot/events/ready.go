@@ -370,6 +370,8 @@ If you no longer wish to represent an alliance, let an Editor know. Otherwise, t
 		return
 	}
 
+	// TODO: Save atomically; this DM uses an alliance snapshot from FindAll.
+	// If the alliance is edited before SetAndSave, this snapshot can overwrite the newer edit.
 	a.MarkReminderSent()
 	err = allianceStore.SetAndSave(strings.ToLower(a.Identifier), *a)
 	if err != nil {
