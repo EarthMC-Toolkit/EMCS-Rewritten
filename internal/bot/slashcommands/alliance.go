@@ -268,11 +268,15 @@ func handleAllCorrectButton(s *discordgo.Session, i *discordgo.Interaction, cust
 		return err
 	}
 
-	// TODO: Disable the button. Currently reps can spam it, but if so; The Ban Hammer will speak!
-	discordutil.SendReply(s, i, &discordgo.InteractionResponseData{
-		Content: "You reported on your alliance status.",
-		Flags:   discordgo.MessageFlagsEphemeral,
-	})
+	confirmedButton := discordutil.Button("Status updated.", discordgo.SuccessButton, &discordgo.ComponentEmoji{Name: "✅"}, "", customID)
+	confirmedButton.Disabled = true
+	if err := discordutil.UpdateComponent(s, i, &discordgo.InteractionResponseData{
+		Content:    i.Message.Content,
+		Embeds:     i.Message.Embeds,
+		Components: []discordgo.MessageComponent{discordutil.ButtonActionRow(confirmedButton)},
+	}); err != nil {
+		return err
+	}
 
 	// Notify editors
 	cid, err := config.GetEnviroVar("EDITOR_CHAT_CHANNEL_ID")

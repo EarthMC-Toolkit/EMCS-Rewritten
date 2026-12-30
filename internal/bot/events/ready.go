@@ -333,14 +333,14 @@ func NotifyInactiveAlliance(s *discordgo.Session, mdb *database.Database, a *dat
 
 	nextReminderUnix := time.Now().Add(30 * 24 * time.Hour).Unix()
 	msgContent := fmt.Sprintf(`## ⚠️ Monthly Representative Update ⚠️
-The following alliances require your attention:
-%s
+The following alliance requires your attention: **%s**
 
-### How to complete
+No changes? Click the "All correct" button below to confirm; otherwise complete the following steps:
+
 1. Join the [EMC Toolkit Development](%s) discord.
 2. Head to %s or the appropriate alliance thread in #alliance-registry.
-3. Report any changes to the alliances you represent. If there are none, click the "All correct" button below.
-- **TIP**: Compare the alliance data below to your own records to find discrepancies or entries that need updating.
+3. Report any changes to this alliance by comparing it with the one below.
+	- **TIP**: Compare the alliance data below to your own records to find discrepancies or entries that need updating.
 
 You will be next pinged <t:%d:R>.
 If you no longer wish to represent an alliance, let an Editor know. Otherwise, the alliance will be considered for deletion.`,
@@ -352,7 +352,7 @@ If you no longer wish to represent an alliance, let an Editor know. Otherwise, t
 	b := discordutil.NewMessageBuilder().
 		SetContent(msgContent).
 		AddEmbed(embed).
-		AddButton("All correct", discordgo.PrimaryButton, "", &discordgo.ComponentEmoji{Name: "✅"}, &customID)
+		AddButton("All correct", discordgo.PrimaryButton, "", &discordgo.ComponentEmoji{Name: "👍"}, &customID)
 
 	_, err = s.ChannelMessageSendComplex(dmChannel.ID, b.MessageData())
 	if err != nil {
