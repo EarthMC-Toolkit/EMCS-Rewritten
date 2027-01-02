@@ -134,30 +134,36 @@ func DisbandAlliances(allianceStore *store.Store[Alliance], alliances ...Allianc
 	return allianceStore.WriteSnapshot()
 }
 
+// Returns true if this alliance is inactive, false if it has been updated recently or has no update timestamp.
+// (An alliance is considered inactive if it hasn't been updated since the given threshold time).
 func (a Alliance) IsInactive(threshold time.Time) bool {
 	if a.UpdatedTimestamp == nil {
 		return false // The alliance is likely broken as this should always be set at some point (but it isn't inactive per-se).
 	}
 
-	// Consider an alliance inactive if it hasn't been updated since the threshold.
 	inactiveThreshold := uint64(threshold.UnixMilli())
 	return *a.UpdatedTimestamp < inactiveThreshold
 }
 
+// Returns the timestamp at which the alliance was created, derived from its UUID.
 func (a Alliance) CreatedTimestamp() uint64 {
 	return a.UUID >> 16
 }
 
+// Sets the alliance's UpdatedTimestamp to the current time.
 func (a *Alliance) MarkUpdated() {
 	now := uint64(time.Now().UnixMilli())
 	a.UpdatedTimestamp = &now
 }
 
+// Sets the alliance's MaintenanceReminderTimestamp to the current time.
 func (a *Alliance) MarkReminderSent() {
 	now := uint64(time.Now().UnixMilli())
 	a.MaintenanceReminderTimestamp = &now
 }
 
+// Returns true if the alliance has received a maintenance reminder since the given threshold time.
+// Returns false if no reminder has ever been sent.
 func (a Alliance) HasReminderSince(inactiveThreshold time.Time) bool {
 	if a.MaintenanceReminderTimestamp == nil {
 		return false
