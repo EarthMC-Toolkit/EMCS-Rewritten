@@ -291,7 +291,7 @@ func allianceMaintenanceTask(s *discordgo.Session, mdb *database.Database) {
 			return a.IsInactive(inactiveThreshold) && !a.HasReminderSince(inactiveThreshold)
 		})
 		for _, a := range inactiveAlliances {
-			NotifyInactiveAlliance(s, mdb, &a)
+			NotifyInactiveAlliance(s, mdb, a)
 		}
 	}
 
@@ -307,7 +307,7 @@ func allianceMaintenanceTask(s *discordgo.Session, mdb *database.Database) {
 
 // Attempts to DM the representative of an inactive alliance with a maintenance notification which occurs monthly.
 // If the DM fails, it will notify editors that the user cannot be reached.
-func NotifyInactiveAlliance(s *discordgo.Session, mdb *database.Database, a *database.Alliance) {
+func NotifyInactiveAlliance(s *discordgo.Session, mdb *database.Database, a database.Alliance) {
 	if a.RepresentativeID == nil {
 		return
 	}
@@ -346,9 +346,10 @@ You will be next pinged <t:%d:R>.
 If you no longer wish to represent an alliance, let an Editor know. Otherwise, the alliance will be considered for deletion.`,
 		allianceList, discordutil.SERVER_INVITE_LINK, allianceLink, nextReminderUnix)
 
-	customID := fmt.Sprintf("alliance_maintenance_all_correct:%s", a.Identifier)
+	now := uint64(time.Now().UnixMilli())
+	customID := fmt.Sprintf("alliance_maintenance_all_correct:%d:%d", a.UUID, now)
 
-	embed, _ := shared.NewAllianceEmbed(s, mdb, *a, nil)
+	embed, _ := shared.NewAllianceEmbed(s, mdb, a, nil)
 	b := discordutil.NewMessageBuilder().
 		SetContent(msgContent).
 		AddEmbed(embed).
@@ -363,6 +364,10 @@ If you no longer wish to represent an alliance, let an Editor know. Otherwise, t
 		return
 	}
 
+	// TODO: Save atomically; this DM uses an alliance snapshot from FindAll.
+	// If the alliance is edited before SetAndSave, this snapshot can overwrite the newer edit.
+	a.MarkReminderSent(&now)
+
 	//#region Alliance Reminder Update
 	allianceStore, err := database.GetStore(mdb, database.ALLIANCES_STORE)
 	if err != nil {
@@ -370,10 +375,7 @@ If you no longer wish to represent an alliance, let an Editor know. Otherwise, t
 		return
 	}
 
-	// TODO: Save atomically; this DM uses an alliance snapshot from FindAll.
-	// If the alliance is edited before SetAndSave, this snapshot can overwrite the newer edit.
-	a.MarkReminderSent()
-	err = allianceStore.SetAndSave(strings.ToLower(a.Identifier), *a)
+	err = allianceStore.SetAndSave(strings.ToLower(a.Identifier), a)
 	if err != nil {
 		logutil.Printf(logutil.RED, "ERROR | could not save reminder for %s: %v", a.Identifier, err)
 	}

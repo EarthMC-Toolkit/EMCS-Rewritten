@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -210,9 +211,22 @@ func (cmd AllianceCommand) HandleButton(s *discordgo.Session, i *discordgo.Inter
 
 // Handle when user clicks "All correct" button via the monthly alliance maintenance report that is sent to them.
 func handleAllCorrectButton(s *discordgo.Session, i *discordgo.Interaction, customID string) error {
-	allianceIdent, found := strings.CutPrefix(customID, "alliance_maintenance_all_correct:")
+	data, found := strings.CutPrefix(customID, "alliance_maintenance_all_correct:")
 	if !found {
 		return fmt.Errorf("invalid customID format") // Shouldn't rly happen because we checked HasPrefix() before calling this function.
+	}
+	parts := strings.Split(data, ":")
+	if len(parts) != 2 {
+		return fmt.Errorf("invalid customID format: expected alliance UUID and reminder timestamp")
+	}
+
+	allianceUUID, err := strconv.ParseUint(parts[0], 10, 64)
+	if err != nil {
+		return fmt.Errorf("invalid alliance UUID in customID: %w", err)
+	}
+	reminderTimestamp, err := strconv.ParseUint(parts[1], 10, 64)
+	if err != nil {
+		return fmt.Errorf("invalid reminder timestamp in customID: %w", err)
 	}
 
 	allianceStore, err := database.GetStoreForMap(shared.ACTIVE_MAP, database.ALLIANCES_STORE)
@@ -224,13 +238,22 @@ func handleAllCorrectButton(s *discordgo.Session, i *discordgo.Interaction, cust
 		return err
 	}
 
-	// TODO: Change button's ID to carry alliance's UUID and swap it with the identifier (see #4b6a1d5)
-	a, err := allianceStore.Get(strings.ToLower(allianceIdent))
+	a, err := allianceStore.Find(func(a database.Alliance) bool {
+		return a.UUID == allianceUUID
+	})
 	if err != nil {
-		content := fmt.Sprintf("This alliance no longer exists under the identifier: `%s`. ", allianceIdent)
-		content += fmt.Sprintf("Please join the [EMC Toolkit](%s) discord and report your changes manually.", discordutil.SERVER_INVITE_LINK)
+		content := fmt.Sprintf("I cannot update that alliance as it no longer exists.")
+		content += fmt.Sprintf("If this doesn't seem correct, please join the [EMC Toolkit](%s) discord and report it to an Editor.", discordutil.SERVER_INVITE_LINK)
 		discordutil.SendReply(s, i, &discordgo.InteractionResponseData{
 			Content: content,
+			Flags:   discordgo.MessageFlagsEphemeral,
+		})
+		return nil
+	}
+
+	if a.MaintenanceReminderTimestamp == nil || *a.MaintenanceReminderTimestamp != reminderTimestamp {
+		discordutil.SendReply(s, i, &discordgo.InteractionResponseData{
+			Content: "This reminder belongs to an older monthly update cycle. Please use the newest reminder.",
 			Flags:   discordgo.MessageFlagsEphemeral,
 		})
 		return nil
@@ -282,11 +305,17 @@ func handleAllCorrectButton(s *discordgo.Session, i *discordgo.Interaction, cust
 	// Notify editors
 	cid, err := config.GetEnviroVar("ALLIANCE_NOTIFS_CHANNEL_ID")
 	if err != nil {
-		logutil.Printf(logutil.YELLOW, "\nWARN | ALLIANCE_NOTIFS_CHANNEL_ID not set. User %s confirmed that their alliance (%s) is updated.\n", clickerID, allianceIdent)
+		logutil.Printf(logutil.YELLOW, "\nWARN | ALLIANCE_NOTIFS_CHANNEL_ID not set. User %s confirmed that their alliance (%s) is updated.\n", clickerID, a.Identifier)
 		return err
 	}
 
-	_, err = s.ChannelMessageSend(cid, fmt.Sprintf("<@%s> confirmed that their alliance (%s) is updated.", clickerID, allianceIdent))
+	reminderSentUnix := int64(reminderTimestamp) / 1000
+	reminderExpiresUnix := reminderSentUnix + int64((30 * 24 * time.Hour).Seconds())
+	_, err = s.ChannelMessageSend(cid, fmt.Sprintf("<@%s> confirmed that **%s** (`%s`) is updated.\nCycle: <t:%d:D> – <t:%d:D>\nConfirmed: <t:%d:F>",
+		clickerID, a.Label, a.Identifier, // First line
+		reminderSentUnix, reminderExpiresUnix, // Second line
+		time.Now().Unix(), // Third line
+	))
 	return err
 }
 

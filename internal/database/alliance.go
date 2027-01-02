@@ -156,10 +156,14 @@ func (a *Alliance) MarkUpdated() {
 	a.UpdatedTimestamp = &now
 }
 
-// Sets the alliance's MaintenanceReminderTimestamp to the current time.
-func (a *Alliance) MarkReminderSent() {
-	now := uint64(time.Now().UnixMilli())
-	a.MaintenanceReminderTimestamp = &now
+// Sets the alliance's MaintenanceReminderTimestamp to the provided timestamp, or to the current time if not provided.
+func (a *Alliance) MarkReminderSent(ts *uint64) {
+	if ts == nil || *ts == 0 {
+		now := uint64(time.Now().UnixMilli())
+		ts = &now
+	}
+
+	a.MaintenanceReminderTimestamp = ts
 }
 
 // Returns true if the alliance has received a maintenance reminder since the given threshold time.
