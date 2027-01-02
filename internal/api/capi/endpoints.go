@@ -157,7 +157,7 @@ func ServeRuined(
 }
 
 func ServeAlliances(
-	mux *http.ServeMux, rl *RateLimit, mdbName string,
+	mux *http.ServeMux, clientLimiters *ClientLimiterRegistry, mdbName string,
 	allianceStore *store.Store[database.Alliance],
 	nationStore *store.Store[oapi.NationInfo],
 	entitiesStore *store.Store[oapi.EntityList],
@@ -166,7 +166,7 @@ func ServeAlliances(
 	var alliancesCacheMu sync.RWMutex
 
 	alliancesEndpoint := fmt.Sprintf("/%s/alliances", mdbName)
-	mux.HandleFunc(alliancesEndpoint, func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc(alliancesEndpoint, func(w http.ResponseWriter, req *http.Request) {
 		alliances := allianceStore.Values()
 
 		// compute lightweight hash of alliance identifiers + timestamps
@@ -175,7 +175,7 @@ func ServeAlliances(
 		})
 
 		etag := `"` + currentHash + `"`
-		if r.Header.Get("If-None-Match") == etag {
+		if req.Header.Get("If-None-Match") == etag {
 			w.WriteHeader(http.StatusNotModified)
 			return
 		}
@@ -189,7 +189,7 @@ func ServeAlliances(
 			parsedAlliances = entry.Data
 		} else {
 			// cache miss → apply limiter
-			limiter := rl.clientLimiter(r, ALLIANCES_RPM)
+			limiter := clientLimiters.limiterFor(req, ALLIANCES_RPM)
 			if !limiter.Allow() {
 				http.Error(w, "Rate Limit Exceeded", http.StatusTooManyRequests)
 				return
@@ -223,11 +223,11 @@ func ServeAlliances(
 }
 
 func ServeNews(
-	mux *http.ServeMux, rl *RateLimit, mdbName string,
-	newsStore *store.Store[database.NewsEntry],
+	mux *http.ServeMux, clientLimiters *ClientLimiterRegistry,
+	mdbName string, newsStore *store.Store[database.NewsEntry],
 ) {
 	newsEndpoint := fmt.Sprintf("/%s/news", mdbName)
-	mux.HandleFunc(newsEndpoint, func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc(newsEndpoint, func(w http.ResponseWriter, req *http.Request) {
 		newsValues := lo.MapToSlice(newsStore.Entries(), func(key string, n database.NewsEntry) NewsEntry {
 			return NewsEntry{NewsEntry: n, ID: key}
 		})
@@ -240,14 +240,14 @@ func ServeNews(
 		etag := fmt.Sprintf(`"%x"`, sum)
 
 		// 304 if client already has current snapshot
-		if r.Header.Get("If-None-Match") == etag && etag != "" {
+		if req.Header.Get("If-None-Match") == etag && etag != "" {
 			w.WriteHeader(http.StatusNotModified)
 			return
 		}
 
 		// rate limit applies only when serving data
-		limiter := rl.clientLimiter(r, NEWS_RPM)
-		if !limiter.Allow() {
+		rlimiter := clientLimiters.limiterFor(req, NEWS_RPM)
+		if !rlimiter.Allow() {
 			http.Error(w, "Rate Limit Exceeded", http.StatusTooManyRequests)
 			return
 		}
@@ -274,13 +274,13 @@ func ServeNews(
 }
 
 func ServePlayers(
-	mux *http.ServeMux, rl *RateLimit, mdbName string,
+	mux *http.ServeMux, clientLimiters *ClientLimiterRegistry, mdbName string,
 	playersStore *store.Store[database.BasicPlayer],
 ) {
 	playersEndpoint := fmt.Sprintf("/%s/players", mdbName)
-	mux.HandleFunc(playersEndpoint, func(w http.ResponseWriter, r *http.Request) {
-		limiter := rl.clientLimiter(r, PLAYERS_RPM)
-		if !limiter.Allow() {
+	mux.HandleFunc(playersEndpoint, func(w http.ResponseWriter, req *http.Request) {
+		lim := clientLimiters.limiterFor(req, PLAYERS_RPM) // get rate limiter for this client and endpoint
+		if !lim.Allow() {
 			http.Error(w, "Rate Limit Exceeded", http.StatusTooManyRequests)
 			return
 		}
@@ -322,21 +322,10 @@ func ServePlayers(
 	})
 }
 
-func TTLGzipHandler[T any](
-	ttl time.Duration,
-	dataFunc func() []T,
-) http.HandlerFunc {
+func TTLGzipHandler[T any](ttl time.Duration, dataFunc func() []T) http.HandlerFunc {
 	var cache []byte
 	var cacheExp time.Time
 	var mu sync.RWMutex
-
-	write := func(w http.ResponseWriter, data []byte) {
-		w.Header().Set("Cache-Control", "public, max-age=90")
-		w.Header().Set("Content-Type", "application/json")
-		w.Header().Set("Content-Encoding", "gzip")
-		w.Header().Set("Vary", "Accept-Encoding")
-		w.Write(data)
-	}
 
 	return func(w http.ResponseWriter, r *http.Request) {
 		now := time.Now()
@@ -345,7 +334,7 @@ func TTLGzipHandler[T any](
 		if now.Before(cacheExp) && cache != nil {
 			data := cache
 			mu.RUnlock()
-			write(w, data)
+			writeWithHeaders(w, data)
 			return
 		}
 		mu.RUnlock()
@@ -355,7 +344,7 @@ func TTLGzipHandler[T any](
 
 		now = time.Now()
 		if now.Before(cacheExp) && cache != nil {
-			write(w, cache)
+			writeWithHeaders(w, cache)
 			return
 		}
 
@@ -369,6 +358,14 @@ func TTLGzipHandler[T any](
 		cache = data
 		cacheExp = now.Add(ttl)
 
-		write(w, data)
+		writeWithHeaders(w, data)
 	}
+}
+
+func writeWithHeaders(w http.ResponseWriter, data []byte) {
+	w.Header().Set("Cache-Control", "public, max-age=90")
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Content-Encoding", "gzip")
+	w.Header().Set("Vary", "Accept-Encoding")
+	w.Write(data)
 }

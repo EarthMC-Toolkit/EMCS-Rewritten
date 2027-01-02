@@ -27,40 +27,41 @@ var noRedirectClient = &http.Client{
 
 // A simple CORS reverse proxy, where only a whitelist of hosts are allowed.
 type Proxy struct {
-	allowedHosts  []string
-	rl            *RateLimit
-	rpm           int
-	maxBodySizeMB uint8
+	clientLimiterReg *ClientLimiterRegistry // Registry for managing client-specific rate limiters.
+	rpm              int                    // Requests per minute allowed for this proxy.
+
+	allowedHosts  []string // List of allowed hostnames for the proxy. nil = all hosts allowed (default), empty slice = no hosts allowed.
+	maxBodySizeMB uint8    // Maximum allowed request body size in megabytes. Defaults to 10.
 }
 
-func NewProxy(rl *RateLimit, reqPerMin uint8, allowedHosts []string, maxBodySizeMB uint8) *Proxy {
-	return &Proxy{rl: rl, rpm: int(reqPerMin), allowedHosts: allowedHosts, maxBodySizeMB: maxBodySizeMB}
+func NewProxy(reg *ClientLimiterRegistry, reqPerMin uint8) *Proxy {
+	return &Proxy{clientLimiterReg: reg, rpm: int(reqPerMin), allowedHosts: nil, maxBodySizeMB: 10}
+}
+
+func (p *Proxy) SetAllowedHosts(hosts []string) *Proxy {
+	p.allowedHosts = hosts
+	return p
+}
+
+func (p *Proxy) SetMaxBodySize(mb uint8) *Proxy {
+	p.maxBodySizeMB = mb
+	return p
 }
 
 // Handles CORS preflight, parses the target URL and forwards the request to the upstream HTTPS endpoint.
-func (p *Proxy) handler(w http.ResponseWriter, r *http.Request) {
-	turl, err := p.getTargetUrl(r)
+func (p *Proxy) handler(w http.ResponseWriter, req *http.Request) {
+	turl, err := p.getTargetUrl(req)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
 
-	if !p.allow(r) {
+	if !p.clientLimiterReg.allow(req, p.rpm) {
 		http.Error(w, "Rate Limit Exceeded", http.StatusTooManyRequests)
 		return
 	}
 
-	p.forward(w, r, turl)
-}
-
-func (p *Proxy) allow(r *http.Request) bool {
-	lim := p.rl.clientLimiter(r, p.rpm) // amt of reqs/min allowed per client
-	return lim.Allow()
-}
-
-func (p *Proxy) isAllowedHost(hostname string) bool {
-	hostname = strings.ToLower(hostname)
-	return slices.Contains(p.allowedHosts, hostname)
+	p.forward(w, req, turl)
 }
 
 // Extracts and validates the target URL from the raw request query string.
@@ -87,7 +88,7 @@ func (p *Proxy) getTargetUrl(r *http.Request) (*url.URL, error) {
 	// In case we are retrieving an archive we need to allow that, but perform some extra
 	// validations to avoid malicious rogue actors that want to molest our proxy >:(
 	host := u.Hostname()
-	if host == "web.archive.org" {
+	if strings.EqualFold(host, "web.archive.org") {
 		idx := strings.Index(strings.ToLower(u.Path), "https://")
 		if idx == -1 {
 			return nil, errors.New("no embedded url")
@@ -113,6 +114,16 @@ func (p *Proxy) getTargetUrl(r *http.Request) (*url.URL, error) {
 	}
 
 	return u, nil
+}
+
+func (p *Proxy) isAllowedHost(hostname string) bool {
+	if p.allowedHosts == nil {
+		return true // No hosts restriction, all allowed.
+	}
+
+	return slices.ContainsFunc(p.allowedHosts, func(host string) bool {
+		return strings.EqualFold(host, hostname)
+	})
 }
 
 // Proxies the request to the validated HTTPS target, buffering the request body

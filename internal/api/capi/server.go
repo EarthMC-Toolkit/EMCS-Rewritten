@@ -72,13 +72,11 @@ func Serve(mux *http.ServeMux, port uint) *http.Server {
 }
 
 func NewMux(mdbs ...*database.Database) (mux *http.ServeMux, err error) {
-	apiRL := NewRateLimit(true, 2)    // per IP, per endpoint
-	proxyRL := NewRateLimit(false, 3) // per IP
-	proxy := NewProxy(
-		proxyRL, PROXY_RPM,
-		[]string{"earthmc.net", "map.earthmc.net", "api.earthmc.net"},
-		50, // max allowed req body size in MB
-	)
+	apiLimiterReg := NewClientLimiterRegistry(true, 2)    // per IP, per endpoint
+	proxyLimiterReg := NewClientLimiterRegistry(false, 3) // per IP
+	proxy := NewProxy(proxyLimiterReg, PROXY_RPM).
+		SetAllowedHosts([]string{"earthmc.net", "map.earthmc.net", "api.earthmc.net"}).
+		SetMaxBodySize(50) // max allowed req body size in MB
 
 	mux = http.NewServeMux()
 	ServeBase(mux)         // Welcome endpoint at domain base (also shown for unknown endpoints).
@@ -133,9 +131,9 @@ func NewMux(mdbs ...*database.Database) (mux *http.ServeMux, err error) {
 
 		ServeFalling(mux, dbName, fallingTownStore)
 		ServeRuined(mux, dbName, townStore)
-		ServeAlliances(mux, apiRL, dbName, allianceStore, nationStore, entitiesStore)
-		ServePlayers(mux, apiRL, dbName, playersStore)
-		ServeNews(mux, apiRL, dbName, newsStore)
+		ServeAlliances(mux, apiLimiterReg, dbName, allianceStore, nationStore, entitiesStore)
+		ServePlayers(mux, apiLimiterReg, dbName, playersStore)
+		ServeNews(mux, apiLimiterReg, dbName, newsStore)
 	}
 
 	return mux, nil
